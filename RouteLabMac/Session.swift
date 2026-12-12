@@ -1,0 +1,159 @@
+import AppKit
+import CoreLocation
+import Observation
+
+@MainActor @Observable final class Session {
+    var phones: [Phone] = []
+    var selected: String?
+    var phone: Phone? { phones.first { $0.id == selected } }
+    var refreshing = false
+    var discoveryError = ""
+    var busy = false
+    var closing = false
+    var status = "尚未发送定位"
+    var target: CLLocation?
+    var fix: Fix?
+    var stage = "未运行"
+    var logs: [String] = []
+    var debug: Task<Void, Never>?
+    var pending = Set(UserDefaults.standard.stringArray(forKey: "pending") ?? []) {
+        didSet { UserDefaults.standard.set(Array(pending), forKey: "pending") }
+    }
+    var needsClear: Bool { selected.map(pending.contains) == true && target == nil }
+    var canSend: Bool { phone?.reachable == true && !busy && !closing }
+    private var activeSince = Date.distantPast
+    private var generation = UUID()
+    typealias LocationCommand = ([String]) async throws -> Void
+    private let send: LocationCommand
+
+    init(send: @escaping LocationCommand = { args in try await Tools.run(args) }) {
+        self.send = send
+    }
+
+    func log(_ text: String) {
+        guard !text.isEmpty else { return }
+        logs.append(String(text.prefix(1800)))
+        if logs.count > 400 { logs.removeFirst(logs.count - 400) }
+    }
+
+    func refresh() async {
+        guard !refreshing, !closing else { return }
+        refreshing = true
+        defer { refreshing = false }
+        do {
+            let data = try await Tools.run(["devicectl", "list", "devices", "-q", "-t", "8", "-j", "-"])
+            let list = try Phone.parse(data)
+            let previous = phone
+            phones = list
+            discoveryError = ""
+            if selected == nil {
+                selected = list.first { pending.contains($0.id) }?.id ?? list.first(where: \.reachable)?.id
+            }
+            if let previous, phone == nil, pending.contains(previous.id) {
+                phones.append(Phone(id: previous.id, name: previous.name, version: previous.version,
+                                    transport: previous.transport, state: "unavailable", paired: true))
+            }
+            let disconnected = previous?.state == "connected" && phone?.state == "disconnected"
+            if (phone?.reachable != true || disconnected) && !busy && !closing {
+                if target != nil { target = nil; status = "设备断开，定位状态未知" }
+                debug?.cancel()
+            }
+        } catch {
+            discoveryError = "设备刷新失败，请检查 Xcode 和 xcode-select。"
+            if !Task.isCancelled { log(error.localizedDescription) }
+        }
+    }
+
+    func pair() async {
+        do {
+            let path = try await Tools.run(["--find", "xcodebuild"])
+            var url = URL(fileURLWithPath: String(decoding: path, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+            for _ in 0..<4 { url.deleteLastPathComponent() }
+            if !NSWorkspace.shared.open(url.appendingPathComponent("Applications/DeviceHub.app")) {
+                throw Issue("请从 Xcode 的 Open Developer Tool 菜单打开 Device Hub。")
+            }
+        } catch { log(error.localizedDescription) }
+    }
+
+    func locate(_ point: CLLocationCoordinate2D?) async {
+        guard let id = selected, !busy, point == nil || (canSend && !needsClear) else { return }
+        busy = true
+        defer { busy = false }
+        var args = ["devicectl", "device", "simulate", "location", point == nil ? "clear" : "coordinate", "--device", id, "-t", "15"]
+        if let point {
+            guard CLLocationCoordinate2DIsValid(point) else { return }
+            args += ["--latitude", String(point.latitude), "--longitude", String(point.longitude)]
+            pending.insert(id) // Survives an interrupted command or an unexpected quit.
+        }
+        target = nil
+        fix = nil
+        activeSince = Date()
+        status = point == nil ? "清除中…" : "发送中…"
+        do {
+            try await send(args)
+            if let point {
+                target = CLLocation(latitude: point.latitude, longitude: point.longitude)
+                status = "定位命令已成功"
+            } else {
+                pending.remove(id)
+                status = "清除命令已成功"
+            }
+            log(status)
+        } catch {
+            status = "命令失败，设备状态未知"
+            log(error.localizedDescription)
+        }
+    }
+
+    func switchTo(_ id: String) async {
+        guard id != selected, !busy, !closing else { return }
+        closing = true
+        defer { closing = false }
+        await cleanup()
+        selected = id
+        fix = nil
+        status = "尚未发送定位"
+        stage = "未运行"
+    }
+
+    func cleanup() async {
+        while busy { try? await Task.sleep(for: .milliseconds(100)) }
+        if target != nil { await locate(nil) }
+        if needsClear { log("\(phone?.name ?? "iPhone") 尚未确认清除，重连后请检查。") }
+        debug?.cancel()
+        await debug?.value
+    }
+
+    func start(team: String, bundle: String, project: String) {
+        guard let id = selected, canSend, debug == nil else { return }
+        let token = UUID()
+        generation = token
+        fix = nil
+        let stream: Tools.Output = { [weak self] line in
+            Task { @MainActor [weak self] in
+                guard let self, generation == token, debug != nil else { return }
+                if let sample = Fix(line) {
+                    if sample.date >= activeSince && sample.date >= (fix?.date ?? .distantPast) {
+                        fix = sample
+                        stage = "接收定位中"
+                    }
+                } else { log(line) }
+            }
+        }
+        debug = Task {
+            defer { debug = nil }
+            do {
+                stage = "构建与签名中…"
+                let app = try await Tools.build(id: id, team: team, bundle: bundle, custom: project, stream: stream)
+                guard let identifier = Bundle(url: app)?.bundleIdentifier else { throw Issue("无法读取构建产物的 Bundle ID") }
+                stage = "安装中…"
+                try await Tools.run(["devicectl", "device", "install", "app", "--device", id, "-t", "90", app.path], stream: stream)
+                stage = "启动并等待定位授权…"
+                try await Tools.run(["devicectl", "device", "process", "launch", "--device", id, "--terminate-existing",
+                                     "--console", identifier, "--", "--route-probe"], stream: stream)
+                stage = "进程已退出"
+            } catch is CancellationError { stage = "已停止调试" }
+            catch { stage = "调试失败，请查看控制台"; log(error.localizedDescription) }
+        }
+    }
+}
