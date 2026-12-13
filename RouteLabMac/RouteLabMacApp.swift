@@ -29,9 +29,14 @@ struct Preferences: View {
 
 private struct GeneralPreferences: View {
     @AppStorage("offsetMap") private var offset = true
+    @AppStorage("inputGCJ02") private var gcj = false
     var body: some View {
         Form {
             Section("地图") {
+                Picker("手动输入坐标系", selection: $gcj) {
+                    Text("WGS-84").tag(false)
+                    Text("GCJ-02").tag(true)
+                }.pickerStyle(.segmented)
                 Toggle("大陆地区地图使用 GCJ-02 偏移", isOn: $offset)
                 Text("适用于高德底图。若底图使用 WGS-84，请关闭。切换后请重新核对选点。")
                     .font(.caption).foregroundStyle(.secondary)
@@ -52,7 +57,7 @@ struct Workspace: View {
     @State private var region: MKCoordinateRegion?
     @State private var lat = ""
     @State private var lon = ""
-    @State private var gcj = false
+    @AppStorage("inputGCJ02") private var gcj = false
     @State private var pairing = false
     @State private var showLog = true
     @State private var routeMode = false
@@ -128,6 +133,12 @@ struct Workspace: View {
             }
         }
         .frame(minWidth: 920, minHeight: 650)
+        .onChange(of: gcj) { old, _ in
+            guard let a = Double(lat.trimmingCharacters(in: .whitespaces)),
+                  let b = Double(lon.trimmingCharacters(in: .whitespaces)) else { return }
+            let pos = CLLocationCoordinate2D(latitude: a, longitude: b)
+            if CLLocationCoordinate2DIsValid(pos) { fill(old ? pos.fromGCJ : pos) }
+        }
         .toolbar {
             Button("刷新设备", systemImage: "arrow.clockwise") { Task { await session.refresh() } }.disabled(session.refreshing)
             Button("控制台", systemImage: "terminal") { showLog.toggle() }
@@ -356,13 +367,6 @@ struct Workspace: View {
     }
 
     @ViewBuilder private var staticControls: some View {
-            Picker("坐标系", selection: $gcj) { Text("WGS-84").tag(false); Text("GCJ-02").tag(true) }
-                .pickerStyle(.segmented).labelsHidden().onChange(of: gcj) { old, _ in
-                    if let a = Double(lat), let b = Double(lon) {
-                        let pos = CLLocationCoordinate2D(latitude: a, longitude: b)
-                        if CLLocationCoordinate2DIsValid(pos) { fill(old ? pos.fromGCJ : pos) }
-                    }
-                }
             Grid(alignment: .leading, verticalSpacing: 10) {
                 GridRow { Text("纬度"); TextField("−90 … 90", text: $lat) }
                 GridRow { Text("经度"); TextField("−180 … 180", text: $lon) }
