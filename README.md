@@ -11,7 +11,7 @@ Mac 端需要完整 Xcode。首次打开 Xcode 完成组件安装并选择命令
 open build/Release/RouteLabMac.app
 ```
 
-脚本始终使用自身所在目录，生成 `build/Release/RouteLabMac.app` 和 `build/RouteLabMac.zip`，编译缓存保存在 `.build/Mac/`。在 Xcode 中直接构建时，应用也会输出到项目内的 `build/Debug/` 或 `build/Release/`。
+脚本始终使用自身所在目录，生成 `build/Release/RouteLabMac.app`、`build/RouteLabMac.dmg` 和 `build/RouteLabMac.zip`，编译缓存保存在 `.build/Mac/`。在 Xcode 中直接构建时，应用也会输出到项目内的 `build/Debug/` 或 `build/Release/`。
 
 把整个 `.app` 拷贝到其他 Mac。默认使用临时签名，未做 Developer ID 公证。系统要求验证开发者时，可在目标 Mac 从源码构建。地图仅在导入 GPX 或选择历史轨迹后预览路线。
 
@@ -19,9 +19,9 @@ open build/Release/RouteLabMac.app
 
 ## 软件更新
 
-「设置 → 通用 → 软件更新」可手动检查或关闭自动检查。应用启动及运行期间每 6 小时查询 [GitHub Releases](https://github.com/FIREGUXBA/RouteLabMac/releases)，每个新正式版自动提醒一次。点「前往 GitHub 下载」后下载并解压 `RouteLabMac.zip`，退出旧版本并替换应用。应用关闭时不会检查。
+「设置 → 通用 → 软件更新」可手动检查或关闭自动检查。应用启动及运行期间每 6 小时查询 [GitHub Releases](https://github.com/FIREGUXBA/RouteLabMac/releases)，每个新正式版自动提醒一次。点「前往 GitHub 下载」后下载 `RouteLabMac.dmg`，打开后把应用图标拖到「应用程序」文件夹，覆盖旧版本。应用关闭时不会检查。
 
-维护者推送 `v1.0.1` 这类三段数字标签时，GitHub Actions 会将标签版本写入构建产物并发布 ZIP。工作流使用临时签名，未做 Apple 公证。
+维护者推送 `v1.0.1` 这类三段数字标签时，GitHub Actions 会将标签版本写入构建产物并发布 DMG（拖拽安装）和 ZIP。工作流使用临时签名，未做 Apple 公证。
 
 ## 首次启动与权限
 
