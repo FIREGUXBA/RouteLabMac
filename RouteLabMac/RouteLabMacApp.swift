@@ -189,6 +189,7 @@ struct Workspace: View {
             .onMapCameraChange { region = $0.region }
             .onTapGesture { p in if !routeMode, let c = reader.convert(p, from: .local) { pick(c) } }
             .mapControls { MapZoomStepper(); MapCompass(); MapScaleView() }
+            .ignoresSafeArea(.container, edges: .top)
             .overlay(alignment: .bottomTrailing) {
                 VStack(spacing: 8) {
                     Button {
@@ -231,7 +232,8 @@ struct Workspace: View {
                         if !search.results.isEmpty { searchResults }
                     }.padding(13).frame(maxWidth: 330)
                         .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                }.padding()
+                }.padding(.top, 8).padding(.leading, 8)
+                .ignoresSafeArea(.container, edges: .top)
             }
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 8) {
@@ -279,23 +281,21 @@ struct Workspace: View {
     private var deviceBadge: some View {
         let phone = session.phone
         let tone: Color = phone == nil ? .secondary : phone?.state == "connected" ? .green : phone?.reachable == true ? .orange : .secondary
-        return HStack(spacing: 10) {
-            Image(systemName: "iphone").font(.title2).foregroundStyle(phone == nil ? Color.secondary : Color.accentColor)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(phone?.name ?? "请先在左侧选择 iPhone").font(.headline).lineLimit(1)
-                if let phone {
-                    Text("iOS \(phone.version) · \(phone.transport)").font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 5) {
-                        Circle().fill(tone).frame(width: 6, height: 6)
-                        Text(phone.status).font(.caption2).foregroundStyle(.secondary)
-                    }
+        return HStack(spacing: 8) {
+            Image(systemName: "iphone").font(.callout)
+                .foregroundStyle(phone == nil ? Color.secondary : Color.accentColor)
+            Text(phone?.name ?? "请先在左侧选择 iPhone").font(.callout.weight(.semibold)).lineLimit(1)
+            if let phone {
+                Text("iOS \(phone.version) · \(phone.transport)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 4) {
+                    Circle().fill(tone).frame(width: 6, height: 6)
+                    Text(phone.status).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 13).padding(.vertical, 9)
-        .frame(maxWidth: 330, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+        .padding(.horizontal, 13).padding(.vertical, 8)
+        .fixedSize()
+        .glassEffect(.regular, in: .capsule)
     }
 
     private var macLocationButton: some View {
