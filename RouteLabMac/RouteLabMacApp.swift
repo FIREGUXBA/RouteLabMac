@@ -329,8 +329,13 @@ struct Workspace: View {
                     }.buttonStyle(.plain).help(result.title + " · " + result.address)
                     if result.id != results.last?.id { Divider() }
                 }
-            }.overlay(OverlayScrollers())
-        }.frame(height: min(320, CGFloat(results.count) * 49)).id(search.query)
+            }
+            .padding(.trailing, 9)
+            .overlay(OverlayScrollers())
+        }
+        // 抵消面板右侧内边距，让覆盖式滚动条贴近面板边缘；列表内容靠 .padding(.trailing, 9) 保持原位。
+        .padding(.trailing, -9)
+        .frame(height: min(320, CGFloat(results.count) * 49)).id(search.query)
     }
 
     private var deviceBadge: some View {
