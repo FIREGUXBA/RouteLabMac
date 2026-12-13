@@ -73,25 +73,25 @@ struct SetupGuide: View {
                     appManagement
                     locationAccess
                     section("hammer", "检查 Xcode", details: "安装并打开完整的 Xcode，完成首次组件安装。在 Settings → Locations → Command Line Tools 中选择该版本，再点「重新检查」。") {
-                        if checking {
-                            HStack { ProgressView().controlSize(.small); Text("正在检查命令行工具…") }
-                        } else if toolError.isEmpty {
-                            Label("\(xcodeVersion) · 支持静态定位和轨迹定位", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                        } else {
-                            Text(toolError).foregroundStyle(.orange)
-                        }
-                        HStack {
-                            Spacer()
+                        HStack(spacing: 8) {
+                            if checking {
+                                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在检查命令行工具…") }
+                            } else if toolError.isEmpty {
+                                Label(xcodeVersion, systemImage: "checkmark.circle.fill")
+                                    .foregroundStyle(.green).lineLimit(1)
+                            } else {
+                                Text(toolError).foregroundStyle(.orange).lineLimit(1).help(toolError)
+                            }
+                            Spacer(minLength: 0)
                             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
                                 Button { NSWorkspace.shared.open(url) } label: { Label("打开 Xcode", systemImage: "hammer") }
-                                    .buttonStyle(SecondaryAction())
+                                    .buttonStyle(GuideSecondaryAction())
                             } else {
                                 Link(destination: URL(string: "https://apps.apple.com/app/id497799835")!) {
                                     Label("下载 Xcode", systemImage: "arrow.down.circle")
-                                }.buttonStyle(SecondaryAction())
+                                }.buttonStyle(GuideSecondaryAction())
                             }
-                            Button("重新检查") { attempt += 1 }.buttonStyle(SecondaryAction()).disabled(checking)
+                            Button("重新检查") { attempt += 1 }.buttonStyle(GuideSecondaryAction()).disabled(checking)
                         }
                     }
                     section("wifi", "本地网络访问", details: """
@@ -99,10 +99,10 @@ struct SetupGuide: View {
 
                     如果曾经拒绝，请在「隐私与安全」→「本地网络」中允许对应的应用，然后重新查找设备。
                     """) {
-                        HStack {
-                            Spacer()
+                        HStack(spacing: 8) {
+                            Spacer(minLength: 0)
                             Link("打开隐私与安全 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
-                                .buttonStyle(SecondaryAction())
+                                .buttonStyle(GuideSecondaryAction())
                         }
                     }
                     section("iphone", "配对 iPhone", details: """
@@ -110,19 +110,23 @@ struct SetupGuide: View {
 
                     解锁手机并确认信任，在「设置」→「隐私与安全性」中开启开发者模式，然后点「查找设备」。
                     """) {
-                        HStack {
-                            Spacer()
+                        HStack(spacing: 8) {
+                            if let pairError {
+                                Text(pairError).foregroundStyle(.orange).lineLimit(1).help(pairError)
+                            } else if scanned || finish == nil {
+                                discoveryResult.lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
                             Button("打开 Device Hub") { Task { pairError = await session.pair() } }
-                                .buttonStyle(SecondaryAction())
+                                .buttonStyle(GuideSecondaryAction())
                             Button("查找设备") { Task { await session.refresh(); scanned = true } }
-                                .buttonStyle(SecondaryAction()).disabled(session.refreshing)
+                                .buttonStyle(GuideSecondaryAction()).disabled(session.refreshing)
                             if session.refreshing { ProgressView().controlSize(.small) }
                         }
-                        if let pairError { Text(pairError).foregroundStyle(.orange) }
-                        if scanned || finish == nil { discoveryResult }
                     }
                 }.padding(2)
             }
+            .fixedSize(horizontal: false, vertical: true)
             if let finish {
                 Divider()
                 HStack {
@@ -130,7 +134,7 @@ struct SetupGuide: View {
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
                     Button("进入主界面", action: finish)
-                        .buttonStyle(PrimaryAction())
+                        .buttonStyle(GuidePrimaryAction())
                         .keyboardShortcut(.defaultAction)
                 }
             }
@@ -158,21 +162,22 @@ struct SetupGuide: View {
 
         若列表中没有应用，请在「隐私与安全」→「定位服务」中确认 RouteLabMac 已勾选。Mac 通过 Wi-Fi 定位，无需 GPS。
         """) {
-            if mac.loading {
-                HStack { ProgressView().controlSize(.small); Text("正在获取位置…") }
-            } else if let fix = mac.location {
-                Label(String(format: "已定位 %.5f, %.5f", fix.coordinate.latitude, fix.coordinate.longitude), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            } else if mac.denied {
-                Text("未允许使用位置，请到系统设置中开启。").foregroundStyle(.orange)
-            } else {
-                Text("尚未获取位置。").foregroundStyle(.secondary)
-            }
-            HStack {
-                Spacer()
-                Button("获取当前位置") { mac.request() }.buttonStyle(SecondaryAction()).disabled(mac.loading)
+            HStack(spacing: 8) {
+                if mac.loading {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在获取位置…") }
+                } else if let fix = mac.location {
+                    Label(String(format: "已定位 %.5f, %.5f", fix.coordinate.latitude, fix.coordinate.longitude), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green).lineLimit(1)
+                } else if mac.denied {
+                    Text("未允许使用位置，请到系统设置中开启。").foregroundStyle(.orange).lineLimit(1)
+                } else {
+                    Text("尚未获取位置。").foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button("获取当前位置") { mac.request() }.buttonStyle(GuideSecondaryAction()).disabled(mac.loading)
                 if mac.denied {
                     Link("打开定位服务 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices")!)
+                        .buttonStyle(GuideSecondaryAction())
                 }
             }
         }
@@ -184,22 +189,23 @@ struct SetupGuide: View {
 
         列表中没有应用时，点「+」添加当前版本。若更新后开关已开但仍未就绪，请移除旧条目后重新添加当前应用，并按提示重启。
         """) {
-            switch appAccess {
-            case .checking:
-                HStack { ProgressView().controlSize(.small); Text("正在检查权限…") }
-            case .ready:
-                Label("已就绪", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            case .needsSetup, .unavailable:
-                if appAccess == .unavailable {
-                    Text("当前系统无法自动检查，请在系统设置中确认。").foregroundStyle(.secondary)
-                }
-                HStack {
-                    Spacer()
+            HStack(spacing: 8) {
+                switch appAccess {
+                case .checking:
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在检查权限…") }
+                case .ready:
+                    Label("已就绪", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                case .needsSetup, .unavailable:
+                    if appAccess == .unavailable {
+                        Text("当前系统无法自动检查，请在系统设置中确认。")
+                            .foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
                     Link("打开 App 管理 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AppBundles")!)
-                        .buttonStyle(PrimaryAction())
+                        .buttonStyle(GuidePrimaryAction())
                     Button("在访达中显示应用") {
                         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                    }.buttonStyle(SecondaryAction())
+                    }.buttonStyle(GuideSecondaryAction())
                 }
             }
         }
@@ -208,17 +214,14 @@ struct SetupGuide: View {
     private func section<Content: View>(_ icon: String, _ title: String, details: String,
                                         @ViewBuilder content: () -> Content) -> some View {
         GroupBox {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(spacing: 10) {
                 Image(systemName: icon).font(.title3).foregroundStyle(Color.accentColor).frame(width: 22)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 4) {
-                        Text(title).font(.headline)
-                        InfoButton(title: title, details: details)
-                        Spacer()
-                    }
-                    content()
-                }
-            }.padding(2)
+                Text(title).font(.headline)
+                InfoButton(title: title, details: details)
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(2)
         }
     }
 

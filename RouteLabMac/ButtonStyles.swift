@@ -45,3 +45,42 @@ extension View {
             .glassEffect(.regular.interactive(), in: .circle)
     }
 }
+
+// 以下两种样式只用于引导页（「权限与配置」）里的配置项按钮：
+// 系统弹窗风格的圆角矩形，主要动作为实心蓝，其余为浅灰。
+
+private let guideActionShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
+struct GuidePrimaryAction: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body)
+            .foregroundStyle(isEnabled ? Color.white : Color.secondary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 36)
+            .background(
+                isEnabled ? Color.accentColor.opacity(configuration.isPressed ? 0.78 : 1) : Color.secondary.opacity(0.18),
+                in: guideActionShape
+            )
+            .contentShape(guideActionShape)
+    }
+}
+
+struct GuideSecondaryAction: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body)
+            .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 36)
+            .background(
+                isEnabled ? Color.secondary.opacity(configuration.isPressed ? 0.28 : 0.16) : Color.secondary.opacity(0.08),
+                in: guideActionShape
+            )
+            .contentShape(guideActionShape)
+    }
+}

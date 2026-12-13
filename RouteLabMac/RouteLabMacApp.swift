@@ -158,7 +158,7 @@ struct Workspace: View {
         .toolbar(.hidden)
         .sheet(isPresented: $showSetup) {
             SetupGuide(session: session, finish: { showSetup = false })
-                .frame(width: 620, height: 620)
+                .frame(width: 620)
                 .onAppear { UserDefaults.standard.set(true, forKey: "setupCompleted") }
         }
         .task { mac.request(quiet: true) }
