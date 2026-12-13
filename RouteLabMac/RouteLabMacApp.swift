@@ -25,7 +25,7 @@ struct Preferences: View {
     var body: some View {
         TabView {
             Tab("通用", systemImage: "gearshape") { GeneralPreferences() }
-            Tab("权限与配置", systemImage: "checklist") { SetupGuide(session: session) }
+            Tab("权限与配置", systemImage: "checklist") { SetupGuide() }
         }.frame(width: 620, height: 560)
     }
 }
@@ -157,7 +157,7 @@ struct Workspace: View {
         }
         .toolbar(.hidden)
         .sheet(isPresented: $showSetup) {
-            SetupGuide(session: session, finish: { showSetup = false })
+            SetupGuide(finish: { showSetup = false })
                 .frame(width: 620)
                 .onAppear { UserDefaults.standard.set(true, forKey: "setupCompleted") }
         }

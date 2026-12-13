@@ -47,14 +47,11 @@ private struct InfoButton: View {
 }
 
 struct SetupGuide: View {
-    let session: Session
     var finish: (() -> Void)? = nil
     @State private var attempt = 0
     @State private var checking = true
     @State private var xcodeVersion = ""
     @State private var toolError = ""
-    @State private var pairError: String?
-    @State private var scanned = false
     @State private var appAccess = AppManagementAccess.checking
     @State private var frontApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     @State private var mac = MacLocation()
@@ -103,25 +100,6 @@ struct SetupGuide: View {
                             Spacer(minLength: 0)
                             Link("打开隐私与安全 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
                                 .buttonStyle(GuideSecondaryAction())
-                        }
-                    }
-                    section("iphone", "配对 iPhone", details: """
-                    iOS 27 及以上可在 Device Hub 选「+」→ Pair Nearby Device。旧系统首次请用 USB，如 Mac 询问，请允许配件连接。
-
-                    解锁手机并确认信任，在「设置」→「隐私与安全性」中开启开发者模式，然后点「查找设备」。
-                    """) {
-                        HStack(spacing: 8) {
-                            if let pairError {
-                                Text(pairError).foregroundStyle(.orange).lineLimit(1).help(pairError)
-                            } else if scanned || finish == nil {
-                                discoveryResult.lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                            Button("打开 Device Hub") { Task { pairError = await session.pair() } }
-                                .buttonStyle(GuideSecondaryAction())
-                            Button("查找设备") { Task { await session.refresh(); scanned = true } }
-                                .buttonStyle(GuideSecondaryAction()).disabled(session.refreshing)
-                            if session.refreshing { ProgressView().controlSize(.small) }
                         }
                     }
                 }.padding(2)
@@ -222,19 +200,6 @@ struct SetupGuide: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(2)
-        }
-    }
-
-    @ViewBuilder private var discoveryResult: some View {
-        if !session.discoveryError.isEmpty {
-            Text(session.discoveryError).foregroundStyle(.orange)
-        } else if let phone = session.phones.first(where: { $0.state == "connected" && $0.paired }) {
-            Label("已连接 \(phone.name) · \(phone.transport)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        } else if let phone = session.phones.first(where: \.reachable) {
-            Text("已发现 \(phone.name) · \(phone.transport)，尚未确认连接。")
-        } else if !session.refreshing {
-            Text("未发现可连接的 iPhone")
-                .foregroundStyle(.secondary)
         }
     }
 
