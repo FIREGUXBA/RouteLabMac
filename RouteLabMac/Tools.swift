@@ -1,5 +1,41 @@
 import Foundation
 
+struct Probe {
+    let team: String
+    let bundle: String
+    let project: String
+
+    func identifier() throws -> String {
+        if !bundle.isEmpty { return bundle }
+        let url = project.isEmpty ? Bundle.main.url(forResource: "Probe", withExtension: nil)?
+            .appendingPathComponent("RouteLab.xcodeproj") : URL(fileURLWithPath: project)
+        typealias Object = [String: Any]
+        guard let url, let data = try? Data(contentsOf: url.appendingPathComponent("project.pbxproj")),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? Object,
+              let objects = plist["objects"] as? [String: Object],
+              let target = objects.values.first(where: { $0["isa"] as? String == "PBXNativeTarget" && $0["name"] as? String == "RouteLab" }),
+              let list = target["buildConfigurationList"] as? String,
+              let configs = objects[list]?["buildConfigurations"] as? [String],
+              let debug = configs.compactMap({ objects[$0] }).first(where: { $0["name"] as? String == "Debug" }),
+              let settings = debug["buildSettings"] as? Object,
+              let id = settings["PRODUCT_BUNDLE_IDENTIFIER"] as? String, !id.isEmpty, !id.contains("$") else {
+            throw Issue("请在「设置 → 通用」填写 RouteLab 的 Bundle ID。")
+        }
+        return id
+    }
+
+    static func installed(on device: String, identifier: String) async throws -> Bool {
+        let data = try await Tools.run(["devicectl", "device", "info", "apps", "--device", device,
+                                        "--bundle-id", identifier, "-t", "12", "-q", "-j", "-"])
+        struct Response: Decodable {
+            struct App: Decodable { let bundleIdentifier: String }
+            struct Result: Decodable { let apps: [App] }
+            let result: Result
+        }
+        return try JSONDecoder().decode(Response.self, from: data).result.apps.contains { $0.bundleIdentifier == identifier }
+    }
+}
+
 // Read both pipes off the main thread, including during long-lived console sessions.
 enum Tools {
     typealias Output = @Sendable (String) -> Void

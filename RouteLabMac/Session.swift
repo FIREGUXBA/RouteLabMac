@@ -25,8 +25,12 @@ import Observation
     private var generation = UUID()
     typealias LocationCommand = ([String]) async throws -> Void
     private let send: LocationCommand
+    typealias CheckInstall = (String, String) async throws -> Bool
+    private let installed: CheckInstall
+    private var installation: Task<String, Error>?
 
-    init(send: @escaping LocationCommand = { args in try await Tools.run(args) }) {
+    init(installed: @escaping CheckInstall = Probe.installed, send: @escaping LocationCommand = { args in try await Tools.run(args) }) {
+        self.installed = installed
         self.send = send
     }
 
@@ -79,7 +83,41 @@ import Observation
         }
     }
 
-    func locate(_ point: CLLocationCoordinate2D?) async {
+    func apply(_ point: CLLocationCoordinate2D, probe: Probe, confirm: (String) -> Bool) async {
+        guard let device = phone, canSend, !needsClear else { return }
+        busy = true
+        defer { busy = false; installation = nil }
+        status = "正在检查手机上的 RouteLab…"
+        do {
+            let identifier = try probe.identifier()
+            if try await !installed(device.id, identifier) {
+                guard !closing, selected == device.id else { return }
+                guard debug == nil else { status = "请等待调试结束后重试"; return }
+                guard confirm(device.name) else { status = "已取消，本次未更改定位"; return }
+                status = "正在构建并安装 RouteLab…"
+                let task = Task { [self] in
+                    try await install(probe, on: device.id) { [weak self] line in
+                        Task { @MainActor in self?.log(line) }
+                    }
+                }
+                installation = task
+                guard try await task.value == identifier, try await installed(device.id, identifier) else {
+                    throw Issue("未确认安装成功，请核对 Bundle ID。")
+                }
+            }
+        } catch {
+            log(error.localizedDescription)
+            status = installation == nil ? "无法检查 RouteLab，请解锁手机并检查连接后重试。详细原因见控制台。" : "未确认安装成功，请检查签名设置和控制台后重试"
+            return
+        }
+        guard !closing, selected == device.id, phone?.reachable == true else { status = "手机已断开，请重新连接"; return }
+        busy = false
+        await locate(point)
+    }
+
+    func clear() async { await locate(nil) }
+
+    private func locate(_ point: CLLocationCoordinate2D?) async {
         guard let id = selected, !busy, point == nil || (canSend && !needsClear) else { return }
         busy = true
         defer { busy = false }
@@ -121,6 +159,7 @@ import Observation
     }
 
     func cleanup() async {
+        installation?.cancel()
         while busy { try? await Task.sleep(for: .milliseconds(100)) }
         if target != nil { await locate(nil) }
         if needsClear { log("\(phone?.name ?? "iPhone") 尚未确认清除，重连后请检查。") }
@@ -128,7 +167,14 @@ import Observation
         await debug?.value
     }
 
-    func start(team: String, bundle: String, project: String) {
+    private func install(_ probe: Probe, on id: String, stream: @escaping Tools.Output) async throws -> String {
+        let app = try await Tools.build(id: id, team: probe.team, bundle: probe.bundle, custom: probe.project, stream: stream)
+        guard let identifier = Bundle(url: app)?.bundleIdentifier else { throw Issue("无法读取构建产物的 Bundle ID") }
+        try await Tools.run(["devicectl", "device", "install", "app", "--device", id, "-t", "90", app.path], stream: stream)
+        return identifier
+    }
+
+    func start(_ probe: Probe) {
         guard let id = selected, canSend, debug == nil else { return }
         let token = UUID()
         generation = token
@@ -147,11 +193,8 @@ import Observation
         debug = Task {
             defer { debug = nil }
             do {
-                stage = "构建与签名中…"
-                let app = try await Tools.build(id: id, team: team, bundle: bundle, custom: project, stream: stream)
-                guard let identifier = Bundle(url: app)?.bundleIdentifier else { throw Issue("无法读取构建产物的 Bundle ID") }
-                stage = "安装中…"
-                try await Tools.run(["devicectl", "device", "install", "app", "--device", id, "-t", "90", app.path], stream: stream)
+                stage = "构建并安装中…"
+                let identifier = try await install(probe, on: id, stream: stream)
                 stage = "启动并等待定位授权…"
                 try await Tools.run(["devicectl", "device", "process", "launch", "--device", id, "--terminate-existing",
                                      "--console", identifier, "--", "--route-probe"], stream: stream)
