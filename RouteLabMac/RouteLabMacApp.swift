@@ -73,8 +73,7 @@ struct Workspace: View {
     @State private var favoritesOnly = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @AppStorage("panelWidth") private var panelWidth: Double = 290
-    @State private var panelDragStart: Double?
-    @State private var panelDragWidth: Double?
+    @GestureState private var panelDragWidth: Double?
     @State private var panelHover = false
     @State private var showDeviceDetail = false
     @State private var clearTarget: HistoryClearTarget?
@@ -408,6 +407,10 @@ struct Workspace: View {
     }
 
     /// 右侧面板：上方控件固定，历史/收藏切换浮在列表之上，列表顶部使用渐变模糊边缘。
+    private func resizedPanelWidth(_ drag: DragGesture.Value) -> Double {
+        min(max(panelWidth - drag.translation.width, 260), 460)
+    }
+
     private var sidePanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             inspector
@@ -455,16 +458,14 @@ struct Workspace: View {
                 .onHover { panelHover = $0 }
                 .pointerStyle(.columnResize)
                 .gesture(
-                    DragGesture(minimumDistance: 1)
-                        .onChanged { value in
-                            if panelDragStart == nil { panelDragStart = panelWidth }
-                            let proposed = (panelDragStart ?? panelWidth) - Double(value.translation.width)
-                            panelDragWidth = min(max(proposed, 260), 460)
+                    // 手柄会随宽度移动，用窗口坐标计算位移，避免把手柄自身的移动算进去。
+                    DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .updating($panelDragWidth) { value, width, transaction in
+                            transaction.disablesAnimations = true
+                            width = resizedPanelWidth(value)
                         }
-                        .onEnded { _ in
-                            if let preview = panelDragWidth { panelWidth = preview }
-                            panelDragWidth = nil
-                            panelDragStart = nil
+                        .onEnded { value in
+                            panelWidth = resizedPanelWidth(value)
                         }
                 )
         }
