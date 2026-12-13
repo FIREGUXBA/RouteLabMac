@@ -198,6 +198,12 @@ struct Workspace: View {
             .onTapGesture { p in if !routeMode, let c = reader.convert(p, from: .local) { pick(c) } }
             .mapControls { MapZoomStepper(); MapCompass(); MapScaleView() }
             .ignoresSafeArea(.container, edges: .top)
+            .overlay {
+                if !routeMode && !showSetup && !pairing && clearTarget == nil && !session.busy
+                    && search.results.isEmpty && search.status.isEmpty {
+                    MapPickHint()
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 VStack(spacing: 8) {
                     Button {
