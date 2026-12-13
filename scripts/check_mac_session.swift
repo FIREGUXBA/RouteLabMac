@@ -27,6 +27,29 @@ import CoreLocation
         }
         session.phones = phones
         session.selected = "A"
+        // 模拟工具退出但后代仍持有输出，以及恢复命令本身无响应。
+        let inherited = Process()
+        inherited.executableURL = URL(fileURLWithPath: "/bin/sh")
+        inherited.arguments = ["-c", "sleep 4 & echo done"]
+        let start = ContinuousClock.now
+        let output = try await Tools.execute(inherited, timeout: .seconds(2))
+        precondition(output == Data("done\n".utf8) && ContinuousClock.now - start < .seconds(3))
+        var stall = true
+        let retry = Session(history: session.history) { _ in
+            if stall {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                process.arguments = ["5"]
+                _ = try await Tools.execute(process, timeout: .milliseconds(150))
+            }
+        }
+        retry.phones = phones
+        retry.selected = "A"
+        await retry.restoreLocation()
+        precondition(retry.canSend && retry.status.contains("超时"))
+        stall = false
+        await retry.restoreLocation()
+        precondition(retry.canSend && retry.status.isEmpty)
         await session.locate(point)
         precondition(session.target != nil && calls == ["coordinate"])
         session.switchTo("B")
