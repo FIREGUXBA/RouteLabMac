@@ -72,6 +72,9 @@ struct Workspace: View {
     @State private var simulationTime = Date()
     @State private var favoritesOnly = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @AppStorage("panelWidth") private var panelWidth: Double = 290
+    @State private var panelDragStart: Double?
+    @State private var panelHover = false
     @State private var showDeviceDetail = false
     @State private var clearTarget: HistoryClearTarget?
     private var route: GPXRoute? { routes.indices.contains(segment) ? routes[segment] : nil }
@@ -439,9 +442,32 @@ struct Workspace: View {
                     .padding(.horizontal, 16).padding(.top, 6)
             }
         }
-        .frame(width: 290)
+        .frame(width: panelWidth)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(Color.clear)
+                .frame(width: 12)
+                .contentShape(Rectangle())
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.secondary.opacity(panelHover ? 0.5 : 0.16))
+                        .frame(width: 3, height: 40)
+                        .padding(.leading, 4)
+                }
+                .onHover { panelHover = $0 }
+                .pointerStyle(.columnResize)
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { value in
+                            if panelDragStart == nil { panelDragStart = panelWidth }
+                            let proposed = (panelDragStart ?? panelWidth) - Double(value.translation.width)
+                            panelWidth = min(max(proposed, 260), 460)
+                        }
+                        .onEnded { _ in panelDragStart = nil }
+                )
+        }
         .padding(.vertical, 10).padding(.trailing, 10)
         .ignoresSafeArea(.container, edges: .top)
     }
