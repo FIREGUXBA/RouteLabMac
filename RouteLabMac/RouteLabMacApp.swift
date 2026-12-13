@@ -22,7 +22,7 @@ import MapKit
 struct Preferences: View {
     var body: some View {
         TabView {
-            Tab("通用", systemImage: "gearshape") { GeneralPreferences().frame(width: 620, height: 560) }
+            Tab("通用", systemImage: "gearshape") { GeneralPreferences().frame(width: 620, height: 370) }
             Tab("权限与配置", systemImage: "checklist") {
                 SetupGuide().frame(width: 620, height: 250, alignment: .top)
             }
@@ -130,23 +130,23 @@ struct Workspace: View {
                     }
             }
         } detail: {
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    map
-                    Divider()
+            map
+                .safeAreaInset(edge: .trailing, spacing: 0) {
                     VStack(alignment: .leading, spacing: 0) {
                         inspector
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 10)
+                            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
                         ScrollView {
                             historyEntries
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 18).padding(.bottom, 18)
+                                .padding(.horizontal, 16).padding(.bottom, 16)
                         }
-                    }.frame(width: 290)
-                        .ignoresSafeArea(.container, edges: .top)
+                    }
+                    .frame(width: 290)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                    .padding(.vertical, 10).padding(.trailing, 10)
+                    .ignoresSafeArea(.container, edges: .top)
                 }
-            }
         }
         .frame(minWidth: 920, minHeight: 650)
         .onChange(of: gcj) { old, _ in
