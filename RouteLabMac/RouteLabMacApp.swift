@@ -119,7 +119,14 @@ struct Workspace: View {
                     if !session.discoveryError.isEmpty { Text(session.discoveryError).foregroundStyle(.orange) }
                 }
             }.navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 310)
-            .contentMargins(.top, 26, for: .scrollContent)
+            .safeAreaInset(edge: .top) {
+                HStack {
+                    Spacer(minLength: 0)
+                    sidebarButton
+                }
+                .padding(.top, 8).padding(.trailing, 10)
+                .ignoresSafeArea(.container, edges: .top)
+            }
             .safeAreaInset(edge: .bottom) {
                 Button { pairing = true } label: { Label("配对设备", systemImage: "plus") }
                     .buttonStyle(SecondaryAction()).padding()
@@ -217,13 +224,13 @@ struct Workspace: View {
             .overlay(alignment: .top) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
+                        if columnVisibility != .all { sidebarButton }
                         deviceBadge
                         searchField
                         Spacer(minLength: 0)
                         refreshButton
                         settingsButton
                     }
-                    sidebarButton
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 8).padding(.trailing, 8)
@@ -435,6 +442,7 @@ struct Workspace: View {
             }
         }
         .frame(width: 290)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .padding(.vertical, 10).padding(.trailing, 10)
         .ignoresSafeArea(.container, edges: .top)
