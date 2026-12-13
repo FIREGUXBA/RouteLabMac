@@ -15,18 +15,18 @@ import MapKit
                 .task(id: updates.automatic) { await updates.monitor() }
         }.defaultSize(width: 1180, height: 780)
         .windowStyle(.hiddenTitleBar)
-        Settings { Preferences(session: lifecycle.session).environment(updates) }
+        Settings { Preferences().environment(updates) }
     }
 }
 
 struct Preferences: View {
-    let session: Session
-
     var body: some View {
         TabView {
-            Tab("通用", systemImage: "gearshape") { GeneralPreferences() }
-            Tab("权限与配置", systemImage: "checklist") { SetupGuide() }
-        }.frame(width: 620, height: 560)
+            Tab("通用", systemImage: "gearshape") { GeneralPreferences().frame(width: 620, height: 560) }
+            Tab("权限与配置", systemImage: "checklist") {
+                SetupGuide().frame(width: 620, height: 250, alignment: .top)
+            }
+        }
     }
 }
 
