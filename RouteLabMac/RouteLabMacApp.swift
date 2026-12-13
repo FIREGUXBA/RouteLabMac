@@ -119,13 +119,11 @@ struct Workspace: View {
                     if !session.discoveryError.isEmpty { Text(session.discoveryError).foregroundStyle(.orange) }
                 }
             }.navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 310)
-            .safeAreaInset(edge: .top) {
-                HStack {
-                    Spacer(minLength: 0)
-                    sidebarButton
-                }
-                .padding(.top, 8).padding(.trailing, 10)
-                .ignoresSafeArea(.container, edges: .top)
+            .contentMargins(.top, 52, for: .scrollContent)
+            .overlay(alignment: .topTrailing) {
+                sidebarButton
+                    .padding(.top, 8).padding(.trailing, 10)
+                    .ignoresSafeArea(.container, edges: .top)
             }
             .safeAreaInset(edge: .bottom) {
                 Button { pairing = true } label: { Label("配对设备", systemImage: "plus") }
