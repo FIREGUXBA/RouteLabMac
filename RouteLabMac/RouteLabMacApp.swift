@@ -148,6 +148,7 @@ struct Workspace: View {
                 .frame(width: 620, height: 620)
                 .onAppear { UserDefaults.standard.set(true, forKey: "setupCompleted") }
         }
+        .task { mac.request(quiet: true) }
         .task(id: showSetup) {
             guard !showSetup else { return }
             while !Task.isCancelled {

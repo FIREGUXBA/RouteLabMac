@@ -57,6 +57,7 @@ struct SetupGuide: View {
     @State private var scanned = false
     @State private var appAccess = AppManagementAccess.checking
     @State private var frontApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    @State private var mac = MacLocation()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -70,6 +71,7 @@ struct SetupGuide: View {
             ScrollView {
                 VStack(spacing: 12) {
                     appManagement
+                    locationAccess
                     section("hammer", "检查 Xcode", "真机操作必需", details: "安装并打开完整的 Xcode，完成首次组件安装。在 Settings → Locations → Command Line Tools 中选择该版本，再点「重新检查」。") {
                         if checking {
                             HStack { ProgressView().controlSize(.small); Text("正在检查命令行工具…") }
@@ -136,6 +138,31 @@ struct SetupGuide: View {
                 guard frontApp == "com.apple.systempreferences", access != .unavailable else { return }
                 try? await Task.sleep(for: .seconds(2))
             } while !Task.isCancelled
+        }
+    }
+
+    private var locationAccess: some View {
+        section("location.fill", "定位服务", "显示这台 Mac 的位置", details: """
+        应用启动时会自动询问一次位置权限，并把地图移到 Mac 当前所在位置。拒绝后地图不会自动定位，可在这里重新开启。
+
+        若列表中没有应用，请在「隐私与安全」→「定位服务」中确认 RouteLabMac 已勾选。Mac 通过 Wi-Fi 定位，无需 GPS。
+        """) {
+            if mac.loading {
+                HStack { ProgressView().controlSize(.small); Text("正在获取位置…") }
+            } else if let fix = mac.location {
+                Label(String(format: "已定位 %.5f, %.5f", fix.coordinate.latitude, fix.coordinate.longitude), systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else if mac.denied {
+                Text("未允许使用位置，请到系统设置中开启。").foregroundStyle(.orange)
+            } else {
+                Text("尚未获取位置。").foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("获取当前位置") { mac.request() }.disabled(mac.loading)
+                if mac.denied {
+                    Link("打开定位服务 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices")!)
+                }
+            }
         }
     }
 
