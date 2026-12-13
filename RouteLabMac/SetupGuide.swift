@@ -206,7 +206,7 @@ struct SetupGuide: View {
             guidance = "打开 Xcode，接受许可并完成首次组件安装，然后重新检查。"
             try await Tools.run(["xcodebuild", "-checkFirstLaunchStatus"])
             guidance = "当前 Xcode 无法使用真机定位命令。请更新 Xcode 并检查 Command Line Tools 版本。"
-            for command in ["coordinate", "clear"] {
+            for command in ["coordinate", "clear", "route"] {
                 try await Tools.run(["devicectl", "device", "simulate", "location", command, "--help"])
             }
             toolError = ""

@@ -39,10 +39,14 @@ open .build/Mac/Build/Products/Release/RouteLabMac.app
 
 1. iOS 27 及以上可在同一 Wi-Fi 下点击「配对设备」，由 [Device Hub](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub) 的 `+ → Pair Nearby Device` 完成首次配对。在手机上确认信任、开启开发者模式。旧系统首次配对需要 USB。定位能力取决于设备和 Xcode。
 2. 从左侧选中手机。「已发现」表示可尝试连接。点击地图、搜索地点或输入纬度和经度。默认按大陆高德底图处理，支持切换手动输入坐标系。使用 WGS-84 底图时请在设置中关闭偏移。中国大陆边界附近的矩形范围近似可能有误差。九里、江夏快捷入口显示本地 GPX 参考线，仅用于选点。
-3. 选择坐标后点「将手机定位到这里」。Mac 直接发送模拟定位命令，无需安装或启动手机应用。地图标记表示已发送的目标，手机实测位置不会回传。
+3. 右侧选择「静态定位」或「轨迹定位」。静态模式选点后点「将手机定位到这里」。轨迹模式点「导入 GPX 文件」，预览后设置速度，点「开始轨迹定位」。切换标签或导入文件只改变预览。Mac 直接发送模拟定位命令，无需安装或启动手机应用。手机实测位置不会回传。
 4. 操作结束点「恢复真实定位」。退出或换设备时自动清除本次已设置的定位。若断线、意外退出或命令失败，重新连接后先手动清除。Xcode 的模拟定位可能持续到清除成功。
 
 工具不保存坐标历史或控制台日志。设置和未确认清除的设备标识保存在本机偏好设置。构建缓存由 Xcode 管理。
+
+## GPX 轨迹
+
+导入本机 WGS-84 GPX，按 `trkpt`、`rtept`、`wpt` 的优先顺序读取。多段轨迹可单独选择，点击里程可重新查看全程。使用 Xcode 的 `route` 命令按设定速度匀速播放，每秒更新一次，忽略文件中的时间戳。预计用时由距离和速度计算。更换轨迹或调整速度后需重新发送。点「停止轨迹并恢复真实定位」结束模拟。
 
 ## 本地检查
 
@@ -50,7 +54,7 @@ open .build/Mac/Build/Products/Release/RouteLabMac.app
 
 ```sh
 mkdir -p .build
-swiftc RouteLab/RouteLab/MapCoordinates.swift RouteLabMac/RouteLabMac/{Devices,Session,Tools}.swift \
+swiftc RouteLab/RouteLab/MapCoordinates.swift RouteLabMac/RouteLabMac/{Devices,GPX,Session,Tools}.swift \
   scripts/check_mac_session.swift -o .build/check_mac_session
 .build/check_mac_session
 ```

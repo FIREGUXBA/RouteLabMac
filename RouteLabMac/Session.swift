@@ -12,11 +12,13 @@ import Observation
     var closing = false
     var status = ""
     var target: CLLocation?
+    private(set) var activeRoute: UUID?
+    private var simulating: Bool { target != nil || activeRoute != nil }
     var logs: [String] = []
     var pending = Set(UserDefaults.standard.stringArray(forKey: "pending") ?? []) {
         didSet { UserDefaults.standard.set(Array(pending), forKey: "pending") }
     }
-    var needsClear: Bool { selected.map(pending.contains) == true && target == nil }
+    var needsClear: Bool { selected.map(pending.contains) == true && !simulating }
     var canSend: Bool { phone?.reachable == true && !busy && !closing }
     typealias LocationCommand = ([String]) async throws -> Void
     private let send: LocationCommand
@@ -50,7 +52,7 @@ import Observation
             }
             let disconnected = previous?.state == "connected" && phone?.state == "disconnected"
             if (phone?.reachable != true || disconnected) && !busy && !closing {
-                if target != nil { target = nil; status = "设备断开，定位状态未知" }
+                if simulating { target = nil; activeRoute = nil; status = "设备断开，定位状态未知" }
             }
         } catch {
             discoveryError = "设备刷新失败，请检查 Xcode 和 xcode-select。"
@@ -74,22 +76,39 @@ import Observation
     }
 
     func locate(_ point: CLLocationCoordinate2D?) async {
-        guard let id = selected, !busy, point == nil || (canSend && !needsClear) else { return }
-        busy = true
-        defer { busy = false }
-        var args = ["devicectl", "device", "simulate", "location", point == nil ? "clear" : "coordinate", "--device", id, "-t", "15"]
         if let point {
             guard CLLocationCoordinate2DIsValid(point) else { return }
-            args += ["--latitude", String(point.latitude), "--longitude", String(point.longitude)]
-            pending.insert(id) // Survives an interrupted command or an unexpected quit.
-        }
+            await simulate("coordinate", ["--latitude", String(point.latitude), "--longitude", String(point.longitude)], point: point)
+        } else { await simulate("clear", []) }
+    }
+
+    func play(_ route: GPXRoute, kmh: Double) async {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            try route.configuration(kmh: kmh).write(to: url, options: .atomic)
+            await simulate("route", ["--route-file", url.path], route: route.id)
+        } catch { status = error.localizedDescription }
+    }
+
+    private func simulate(_ command: String, _ options: [String], point: CLLocationCoordinate2D? = nil, route: UUID? = nil) async {
+        let clearing = command == "clear"
+        guard let id = selected, !busy, clearing || (canSend && !needsClear) else { return }
+        busy = true
+        defer { busy = false }
+        let args = ["devicectl", "device", "simulate", "location", command, "--device", id, "-t", "15"] + options
+        if !clearing { pending.insert(id) }
         target = nil
-        status = point == nil ? "清除中…" : "发送中…"
+        activeRoute = nil
+        status = clearing ? "清除中…" : "发送中…"
         do {
             try await send(args)
             if let point {
                 target = CLLocation(latitude: point.latitude, longitude: point.longitude)
                 log("定位命令已成功")
+            } else if let route {
+                activeRoute = route
+                log("轨迹已发送")
             } else {
                 pending.remove(id)
                 log("清除命令已成功")
@@ -112,7 +131,7 @@ import Observation
 
     func cleanup() async {
         while busy { try? await Task.sleep(for: .milliseconds(100)) }
-        if target != nil { await locate(nil) }
+        if simulating { await locate(nil) }
         if needsClear { log("\(phone?.name ?? "iPhone") 尚未确认清除，重连后请检查。") }
     }
 }

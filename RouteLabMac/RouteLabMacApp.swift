@@ -72,6 +72,11 @@ struct Workspace: View {
     @State private var gcj = false
     @State private var pairing = false
     @State private var showLog = true
+    @State private var routeMode = false
+    @State private var routes: [GPXRoute] = []
+    @State private var segment = 0
+    @State private var speed = 10.0
+    private var route: GPXRoute? { routes.indices.contains(segment) ? routes[segment] : nil }
 
     private var point: CLLocationCoordinate2D? {
         guard let a = Double(lat.trimmingCharacters(in: .whitespaces)), let b = Double(lon.trimmingCharacters(in: .whitespaces)) else { return nil }
@@ -185,8 +190,16 @@ struct Workspace: View {
                         Image(systemName: "sportscourt.fill").foregroundStyle(.teal)
                     }
                 }
-                if let point { Marker("选点", coordinate: display(point)).tint(.blue) }
-                if let target = session.target { Marker("已发送", coordinate: display(target.coordinate)).tint(.orange) }
+                if routeMode, let route {
+                    MapPolyline(coordinates: route.points.map(display)).stroke(.blue, lineWidth: 5)
+                    if let start = route.points.first, let end = route.points.last {
+                        Marker("起点", coordinate: display(start)).tint(.green)
+                        Marker("终点", coordinate: display(end)).tint(.red)
+                    }
+                } else if !routeMode {
+                    if let point { Marker("选点", coordinate: display(point)).tint(.blue) }
+                    if let target = session.target { Marker("已发送", coordinate: display(target.coordinate)).tint(.orange) }
+                }
             }
             .onMapCameraChange { region = $0.region }
             .onAppear { if let site = Landmark.sites.first { show(site) } }
@@ -198,7 +211,7 @@ struct Workspace: View {
                     Text("本地 GPX 参考线").font(.caption)
                 }.padding(8).background(.regularMaterial, in: Capsule()).padding(.bottom, 32)
             }
-            .onTapGesture { p in if let c = reader.convert(p, from: .local) { pick(c) } }
+            .onTapGesture { p in if !routeMode, let c = reader.convert(p, from: .local) { pick(c) } }
             .mapControls { MapZoomStepper(); MapCompass(); MapScaleView() }
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -231,6 +244,38 @@ struct Workspace: View {
         VStack(alignment: .leading, spacing: 13) {
             Text("设置手机位置").font(.title2.bold())
             Label(session.phone?.name ?? "请先在左侧选择 iPhone", systemImage: "iphone")
+            Picker("定位模式", selection: $routeMode) {
+                Text("静态定位").tag(false)
+                Text("轨迹定位").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().disabled(session.busy)
+                .onChange(of: routeMode) { _, enabled in
+                    if enabled { fitRoute() } else if let point { focus(display(point)) }
+                }
+            if routeMode {
+                RouteControls(session: session, routes: $routes, segment: $segment, speed: $speed, fit: fitRoute)
+                    .onChange(of: route?.id) { fitRoute() }
+            } else { staticControls }
+            if session.activeRoute != nil {
+                Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+            Button { Task { await session.locate(nil) } } label: {
+                Text(session.activeRoute == nil ? "恢复真实定位" : "停止轨迹并恢复真实定位").frame(maxWidth: .infinity)
+            }.controlSize(.large).disabled(!session.canSend)
+            if session.needsClear { Text("上次操作状态未知。重连后请先清除定位。").foregroundStyle(.orange) }
+            if !session.status.isEmpty { Text(session.status).font(.callout) }
+        }.textSelection(.enabled)
+    }
+
+    private func fitRoute() {
+        guard let route else { return }
+        var bounds = MKMapRect.null
+        for point in route.points {
+            bounds = bounds.union(MKMapRect(origin: MKMapPoint(display(point)), size: .init(width: 1, height: 1)))
+        }
+        camera = .rect(bounds.insetBy(dx: -max(180, bounds.width * 0.25), dy: -max(180, bounds.height * 0.35)))
+    }
+
+    @ViewBuilder private var staticControls: some View {
             Picker("坐标系", selection: $gcj) { Text("WGS-84").tag(false); Text("GCJ-02").tag(true) }
                 .pickerStyle(.segmented).labelsHidden().onChange(of: gcj) { old, _ in
                     if let a = Double(lat), let b = Double(lon) {
@@ -246,12 +291,6 @@ struct Workspace: View {
             Button { if let point { Task { await session.locate(point) } } } label: {
                 Text("将手机定位到这里").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).controlSize(.large).disabled(point == nil || !session.canSend || session.needsClear)
-            Button { Task { await session.locate(nil) } } label: {
-                Text("恢复真实定位").frame(maxWidth: .infinity)
-            }.controlSize(.large).disabled(!session.canSend)
-            if session.needsClear { Text("上次操作状态未知。重连后请先清除定位。").foregroundStyle(.orange) }
-            if !session.status.isEmpty { Text(session.status).font(.callout) }
-        }.textSelection(.enabled)
     }
 
     private var console: some View {
