@@ -131,7 +131,16 @@ struct Workspace: View {
                 HStack(spacing: 0) {
                     map
                     Divider()
-                    ScrollView { inspector.padding(18) }.frame(width: 290)
+                    VStack(alignment: .leading, spacing: 0) {
+                        inspector
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 10)
+                        ScrollView {
+                            historyEntries
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 18).padding(.bottom, 18)
+                        }
+                    }.frame(width: 290)
                         .ignoresSafeArea(.container, edges: .top)
                 }
             }
@@ -367,7 +376,7 @@ struct Workspace: View {
             }
             if !session.status.isEmpty { Text(session.status).font(.callout) }
             Divider()
-            historyList
+            historyHeader
         }.textSelection(.enabled)
     }
 
@@ -376,14 +385,19 @@ struct Workspace: View {
         return abs(a.latitude - b.latitude) < 0.000001 && abs(a.longitude - b.longitude) < 0.000001
     }
 
-    private var historyList: some View {
-        let items = session.history.entries.filter { $0.device == session.selected && (!favoritesOnly || $0.favorite) }
-        return VStack(alignment: .leading, spacing: 10) {
+    private var historyHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Picker("定位记录", selection: $favoritesOnly) {
                 Text("定位历史").tag(false)
                 Text("收藏").tag(true)
             }.pickerStyle(.segmented).labelsHidden()
             if let error = session.history.error { Text(error).foregroundStyle(.orange) }
+        }
+    }
+
+    private var historyEntries: some View {
+        let items = session.history.entries.filter { $0.device == session.selected && (!favoritesOnly || $0.favorite) }
+        return VStack(alignment: .leading, spacing: 10) {
             if items.isEmpty {
                 Text(favoritesOnly ? "点击记录旁的星标收藏" : "成功发送后，定位记录会显示在这里")
                     .font(.callout).foregroundStyle(.secondary)
