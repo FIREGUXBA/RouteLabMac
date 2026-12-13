@@ -1,12 +1,13 @@
 import SwiftUI
 
 struct SetupGuide: View {
+    static let version = 2
     let session: Session
     let firstLaunch: Bool
     let finish: () -> Void
     @State private var attempt = 0
     @State private var checking = true
-    @State private var version = ""
+    @State private var xcodeVersion = ""
     @State private var toolError = ""
     @State private var pairError: String?
     @State private var scanned = false
@@ -21,11 +22,23 @@ struct SetupGuide: View {
             }
             ScrollView {
                 VStack(spacing: 12) {
+                    section("app.badge.checkmark", "允许 App 管理", "Mac 系统权限") {
+                        Text("打开「隐私与安全」→「App 管理」，开启 RouteLabMac 右侧的开关。这项权限允许更新或删除其他 Mac 应用，运行 Xcode 工具时系统可能要求授权。")
+                        Text("如果列表里没有 RouteLabMac，点「+」添加当前运行的应用。按系统提示完成验证，如需重启，请重新打开 RouteLabMac。")
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Link("打开 App 管理 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AppBundles")!)
+                                .buttonStyle(.borderedProminent)
+                            Button("在访达中显示应用") {
+                                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                            }
+                        }
+                    }
                     section("hammer", "检查 Xcode", "真机操作必需") {
                         if checking {
                             HStack { ProgressView().controlSize(.small); Text("正在检查命令行工具…") }
                         } else if toolError.isEmpty {
-                            Label("\(version) · 支持设置和清除模拟定位", systemImage: "checkmark.circle.fill")
+                            Label("\(xcodeVersion) · 支持设置和清除模拟定位", systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(.green)
                         } else {
                             Text(toolError).foregroundStyle(.orange)
@@ -110,7 +123,7 @@ struct SetupGuide: View {
         var guidance = "请安装并打开完整的 Xcode，在 Settings → Locations → Command Line Tools 选择该版本。"
         do {
             let data = try await Tools.run(["xcodebuild", "-version"])
-            version = String(decoding: data, as: UTF8.self).components(separatedBy: .newlines)[0]
+            xcodeVersion = String(decoding: data, as: UTF8.self).components(separatedBy: .newlines)[0]
             guidance = "打开 Xcode，接受许可并完成首次组件安装，然后重新检查。"
             try await Tools.run(["xcodebuild", "-checkFirstLaunchStatus"])
             guidance = "当前 Xcode 无法使用真机定位命令。请更新 Xcode 并检查 Command Line Tools 版本。"

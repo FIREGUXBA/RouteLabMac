@@ -66,7 +66,8 @@ struct Preferences: View {
 
 struct Workspace: View {
     let session: Session
-    @AppStorage("setupCompleted") private var setupCompleted = false
+    @AppStorage("setupGuideVersion") private var setupGuideVersion = 0
+    private var setupCompleted: Bool { setupGuideVersion >= SetupGuide.version }
     @State private var showSetup = false
     @AppStorage("offsetMap") private var offset = true
     @State private var camera: MapCameraPosition = .automatic
@@ -176,7 +177,7 @@ struct Workspace: View {
         }
         .sheet(isPresented: $showSetup) {
             SetupGuide(session: session, firstLaunch: !setupCompleted) {
-                setupCompleted = true
+                setupGuideVersion = SetupGuide.version
                 showSetup = false
             }
             .interactiveDismissDisabled(!setupCompleted)
