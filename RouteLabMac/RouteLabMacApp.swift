@@ -151,30 +151,21 @@ struct Workspace: View {
                 Section("iPhone · \(session.phones.count)") {
                     ForEach(session.phones) { phone in
                         Button { Task { await session.switchTo(phone.id) } } label: {
-                            HStack {
-                                Image(systemName: "iphone").font(.title2)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(phone.name).lineLimit(1).fontWeight(.medium)
-                                    Text("iOS \(phone.version) · \(phone.transport)")
-                                    Text(session.pending.contains(phone.id) ? "\(phone.status) · 待清除" : phone.status)
-                                        .foregroundStyle(session.pending.contains(phone.id) ? .orange : .secondary)
-                                }.font(.callout)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Image(systemName: "iphone").font(.title2)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(phone.name).lineLimit(1).fontWeight(.medium)
+                                        Text("iOS \(phone.version) · \(phone.transport)")
+                                        Text(phone.status).foregroundStyle(.secondary)
+                                    }.font(.callout)
+                                }
+                                if session.selected == phone.id, let fix = session.fix {
+                                    deviceReport(fix)
+                                }
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                                 .background(session.selected == phone.id ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
                         }.buttonStyle(.plain).disabled(session.busy || session.closing)
-                        if session.selected == phone.id, session.debug != nil, let fix = session.fix {
-                            VStack(alignment: .leading, spacing: 5) {
-                                ViewThatFits(in: .horizontal) {
-                                    Text("实测  \(fix.location.coordinate.label)").fixedSize()
-                                    Text("实测\n\(fix.location.coordinate.label)").fixedSize(horizontal: false, vertical: true)
-                                }
-                                Text("\(fix.simulated ? "模拟来源" : "设备回报") · \(fix.date.formatted(date: .omitted, time: .standard))")
-                                    .foregroundStyle(.secondary)
-                                if let target = session.target {
-                                    Text(String(format: "偏差 %.1f m", target.distance(from: fix.location)))
-                                }
-                            }.font(.callout.monospacedDigit()).textSelection(.enabled).padding(.horizontal, 8)
-                        }
                     }
                     if session.phones.isEmpty { Text("未发现真机").foregroundStyle(.secondary) }
                     if !session.discoveryError.isEmpty { Text(session.discoveryError).foregroundStyle(.orange) }
@@ -226,6 +217,19 @@ struct Workspace: View {
                 try? await Task.sleep(for: .seconds(6))
             }
         }
+    }
+
+    private func deviceReport(_ fix: Fix) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Divider()
+            Text("\(fix.simulated ? "模拟来源" : "设备回报") · \(fix.date.formatted(date: .omitted, time: .standard))")
+                .foregroundStyle(.secondary)
+            Text(fix.location.coordinate.label).lineLimit(1).minimumScaleFactor(0.78)
+                .accessibilityLabel("实测坐标 \(fix.location.coordinate.label)")
+            if let target = session.target {
+                Text(String(format: "偏差 %.1f m", target.distance(from: fix.location)))
+            }
+        }.font(.callout.monospacedDigit())
     }
 
     private var map: some View {
@@ -303,8 +307,7 @@ struct Workspace: View {
                 Text("恢复真实定位").frame(maxWidth: .infinity)
             }.controlSize(.large).disabled(!session.canSend)
             if session.needsClear { Text("上次操作状态未知。重连后请先清除定位。").foregroundStyle(.orange) }
-            Text(session.status).font(.callout)
-            if let target = session.target { Text("目标  \(target.coordinate.label)").monospacedDigit() }
+            if !session.status.isEmpty { Text(session.status).font(.callout) }
         }.textSelection(.enabled)
     }
 

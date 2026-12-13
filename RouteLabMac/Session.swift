@@ -10,7 +10,7 @@ import Observation
     var discoveryError = ""
     var busy = false
     var closing = false
-    var status = "尚未发送定位"
+    var status = ""
     var target: CLLocation?
     var fix: Fix?
     var stage = "未运行"
@@ -135,12 +135,12 @@ import Observation
             try await send(args)
             if let point {
                 target = CLLocation(latitude: point.latitude, longitude: point.longitude)
-                status = "定位命令已成功"
+                log("定位命令已成功")
             } else {
                 pending.remove(id)
-                status = "清除命令已成功"
+                log("清除命令已成功")
             }
-            log(status)
+            status = ""
         } catch {
             status = "命令失败，设备状态未知"
             log(error.localizedDescription)
@@ -154,7 +154,7 @@ import Observation
         await cleanup()
         selected = id
         fix = nil
-        status = "尚未发送定位"
+        status = ""
         stage = "未运行"
     }
 
