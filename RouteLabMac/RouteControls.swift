@@ -39,7 +39,7 @@ struct RouteControls: View {
             } label: {
                 Text(session.activeRoute == route.id ? "重新播放轨迹" : "开始轨迹定位").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(loading || !session.canSend || session.needsClear)
+                .disabled(loading || !session.canSend)
         }
     }
 

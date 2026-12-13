@@ -4,21 +4,6 @@ import MapKit
 @MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
     let session = Session()
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        Task {
-            while session.closing { try? await Task.sleep(for: .milliseconds(100)) }
-            session.closing = true
-            await session.cleanup()
-            if !session.pending.isEmpty {
-                let alert = NSAlert()
-                alert.messageText = "有 \(session.pending.count) 台设备尚未确认清除定位"
-                alert.informativeText = "已记录设备标识。下次连接后请检查并清除模拟定位。"
-                alert.runModal()
-            }
-            sender.reply(toApplicationShouldTerminate: true)
-        }
-        return .terminateLater
-    }
 }
 
 @main struct RouteLabMacApp: App {
@@ -122,7 +107,7 @@ struct Workspace: View {
             List {
                 Section("iPhone · \(session.phones.count)") {
                     ForEach(session.phones) { phone in
-                        Button { Task { await session.switchTo(phone.id) } } label: {
+                        Button { session.switchTo(phone.id) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Image(systemName: "iphone").font(.title2)
@@ -134,7 +119,7 @@ struct Workspace: View {
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                                 .background(session.selected == phone.id ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                        }.buttonStyle(.plain).disabled(session.busy || session.closing)
+                        }.buttonStyle(.plain).disabled(session.busy)
                     }
                     if session.phones.isEmpty { Text("未发现真机").foregroundStyle(.secondary) }
                     if !session.discoveryError.isEmpty { Text(session.discoveryError).foregroundStyle(.orange) }
@@ -258,10 +243,6 @@ struct Workspace: View {
             if session.activeRoute != nil {
                 Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
-            Button { Task { await session.locate(nil) } } label: {
-                Text(session.activeRoute == nil ? "恢复真实定位" : "停止轨迹并恢复真实定位").frame(maxWidth: .infinity)
-            }.controlSize(.large).disabled(!session.canSend)
-            if session.needsClear { Text("上次操作状态未知。重连后请先清除定位。").foregroundStyle(.orange) }
             if !session.status.isEmpty { Text(session.status).font(.callout) }
         }.textSelection(.enabled)
     }
@@ -290,7 +271,7 @@ struct Workspace: View {
             if point == nil { Text("点击地图或输入有效经纬度").foregroundStyle(.secondary) }
             Button { if let point { Task { await session.locate(point) } } } label: {
                 Text("将手机定位到这里").frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(point == nil || !session.canSend || session.needsClear)
+            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(point == nil || !session.canSend)
     }
 
     private var console: some View {
