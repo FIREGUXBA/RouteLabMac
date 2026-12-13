@@ -43,7 +43,11 @@ open .build/Mac/Build/Products/Release/RouteLabMac.app
 3. 右侧选择「静态定位」或「轨迹定位」。静态模式选点后点「将手机定位到这里」。轨迹模式点「导入 GPX 文件」，预览后设置速度，点「开始轨迹定位」。切换标签或导入文件只改变预览。Mac 直接发送模拟定位命令，无需安装或启动手机应用。手机实测位置不会回传。
 4. 切换设备或退出应用不会向手机发送额外命令。已发送的模拟位置可能继续生效。
 
-工具不保存坐标历史或控制台日志。设置保存在本机偏好设置。构建缓存由 Xcode 管理。
+## 模拟位置与历史
+
+右下角橙色手机按钮跳转到所选 iPhone 最后成功发送的位置，蓝色箭头定位到 Mac。GPX 播放位置按发送时间、速度和路线估算，到达终点后停在终点。设备重启或其他工具修改位置后，标记仍代表本机最近一次发送记录，无法确认手机当前实测位置。
+
+每次成功发送都会在右侧增加一条记录。点星标收藏或取消收藏，点记录可预览并重新填入坐标或轨迹和速度，确认发送后才会修改手机定位。记录按设备区分，包含坐标、轨迹点、速度、时间和收藏状态，保存在本机 `~/Library/Application Support/com.routelab.mac/locations.plist`。控制台日志不保存。
 
 ## GPX 轨迹
 
@@ -55,7 +59,7 @@ open .build/Mac/Build/Products/Release/RouteLabMac.app
 
 ```sh
 mkdir -p .build
-swiftc RouteLab/RouteLab/MapCoordinates.swift RouteLabMac/RouteLabMac/{Devices,GPX,Session,Tools}.swift \
+swiftc RouteLab/RouteLab/MapCoordinates.swift RouteLabMac/RouteLabMac/{Devices,GPX,LocationHistory,Session,Tools}.swift \
   scripts/check_mac_session.swift -o .build/check_mac_session
 .build/check_mac_session
 ```

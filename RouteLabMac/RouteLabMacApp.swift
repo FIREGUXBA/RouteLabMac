@@ -62,6 +62,8 @@ struct Workspace: View {
     @State private var routes: [GPXRoute] = []
     @State private var segment = 0
     @State private var speed = 10.0
+    @State private var simulationTime = Date()
+    @State private var favoritesOnly = false
     private var route: GPXRoute? { routes.indices.contains(segment) ? routes[segment] : nil }
 
     private var point: CLLocationCoordinate2D? {
@@ -168,7 +170,9 @@ struct Workspace: View {
     }
 
     private var map: some View {
-        MapReader { reader in
+        let latest = session.latest
+        let simulated = latest?.position(at: simulationTime)
+        return MapReader { reader in
             Map(position: $camera) {
                 if let fix = mac.location {
                     Annotation("此 Mac", coordinate: display(fix.coordinate), anchor: .center) {
@@ -189,15 +193,42 @@ struct Workspace: View {
                         Marker("终点", coordinate: display(end)).tint(.red)
                     }
                 } else if !routeMode {
-                    if let point { Marker("选点", coordinate: display(point)).tint(.blue) }
-                    if let target = session.target { Marker("已发送", coordinate: display(target.coordinate)).tint(.orange) }
+                    if let point, !overlaps(point, simulated) { Marker("选点", coordinate: display(point)).tint(.blue) }
+                }
+                if let latest, let simulated {
+                    Annotation(latest.kmh == nil ? "iPhone · 已发送" : "iPhone · 估算", coordinate: display(simulated)) {
+                        Image(systemName: "iphone").font(.headline.bold()).foregroundStyle(.white)
+                            .frame(width: 30, height: 30).background(.orange, in: Circle())
+                            .overlay(Circle().stroke(.white, lineWidth: 2)).shadow(radius: 2)
+                    }.annotationTitles(.visible)
                 }
             }
             .onMapCameraChange { region = $0.region }
             .onAppear { if let site = Landmark.sites.first { show(site) } }
             .onTapGesture { p in if !routeMode, let c = reader.convert(p, from: .local) { pick(c) } }
             .mapControls { MapZoomStepper(); MapCompass(); MapScaleView() }
-            .overlay(alignment: .bottomTrailing) { macLocationButton }
+            .overlay(alignment: .bottomTrailing) {
+                VStack(spacing: 8) {
+                    Button {
+                        if let latest { withAnimation { focus(display(latest.position(at: Date()))) } }
+                    } label: {
+                        Image(systemName: "iphone").font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(latest == nil ? Color.secondary : .orange)
+                            .frame(width: 36, height: 36).contentShape(Circle())
+                    }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                        .disabled(latest == nil).accessibilityLabel("定位到 iPhone 模拟位置")
+                        .help(latest == nil ? "当前设备尚无定位记录" : "定位到 iPhone 模拟位置")
+                    macLocationButton
+                }.padding(.trailing, 10).padding(.bottom, 92)
+            }
+            .task(id: latest?.id) {
+                simulationTime = Date()
+                guard let latest, latest.kmh != nil else { return }
+                while simulationTime.timeIntervalSince(latest.sent) < latest.duration {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    simulationTime = Date()
+                }
+            }
             .onChange(of: mac.location) { _, fix in
                 if let fix { withAnimation { focus(display(fix.coordinate)) } }
             }
@@ -233,7 +264,6 @@ struct Workspace: View {
         }
         .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
         .disabled(mac.loading).help("定位到当前 Mac 位置").accessibilityLabel("定位到当前 Mac 位置")
-        .padding(.trailing, 10).padding(.bottom, 92)
         .alert("无法获取 Mac 位置", isPresented: Binding(get: { mac.error != nil }, set: { if !$0 { mac.error = nil } })) {
             if mac.denied {
                 Button("打开定位服务") {
@@ -267,7 +297,63 @@ struct Workspace: View {
                 Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
             if !session.status.isEmpty { Text(session.status).font(.callout) }
+            Divider()
+            historyList
         }.textSelection(.enabled)
+    }
+
+    private func overlaps(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D?) -> Bool {
+        guard let b else { return false }
+        return abs(a.latitude - b.latitude) < 0.000001 && abs(a.longitude - b.longitude) < 0.000001
+    }
+
+    private var historyList: some View {
+        let items = session.history.entries.filter { $0.device == session.selected && (!favoritesOnly || $0.favorite) }
+        return VStack(alignment: .leading, spacing: 10) {
+            Picker("定位记录", selection: $favoritesOnly) {
+                Text("定位历史").tag(false)
+                Text("收藏").tag(true)
+            }.pickerStyle(.segmented).labelsHidden()
+            if let error = session.history.error { Text(error).foregroundStyle(.orange) }
+            if items.isEmpty {
+                Text(favoritesOnly ? "点击记录旁的星标收藏" : "成功发送后，定位记录会显示在这里")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            LazyVStack(spacing: 8) {
+                ForEach(items) { item in
+                    HStack(spacing: 6) {
+                        Button { preview(item) } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(item.name).lineLimit(1).truncationMode(.middle).font(.callout.weight(.medium))
+                                HStack(spacing: 4) {
+                                    Image(systemName: item.kmh == nil ? "mappin" : "point.topleft.down.to.point.bottomright.curvepath")
+                                    if let kmh = item.kmh { Text(String(format: "%.1f km/h", kmh)) }
+                                    Text(item.sent.formatted(.dateTime.month().day().hour().minute().second()))
+                                }.font(.caption).foregroundStyle(.secondary)
+                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(session.busy).help("在地图预览并填入定位设置")
+                        Button { session.history.toggle(item.id) } label: {
+                            Image(systemName: item.favorite ? "star.fill" : "star")
+                                .foregroundStyle(item.favorite ? Color.orange : .secondary).frame(width: 24, height: 28)
+                        }.buttonStyle(.plain).help(item.favorite ? "取消收藏" : "收藏定位")
+                    }.padding(9).background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+        }
+    }
+
+    private func preview(_ entry: LocationEntry) {
+        if let kmh = entry.kmh, let last = entry.samples.last {
+            routes = [GPXRoute(name: entry.name, points: entry.samples.map(\.coordinate), meters: last.meters)]
+            segment = 0
+            speed = kmh
+            routeMode = true
+            fitRoute()
+        } else if let point = entry.samples.first?.coordinate {
+            routeMode = false
+            fill(point)
+            focus(display(point))
+        }
     }
 
     private func fitRoute() {

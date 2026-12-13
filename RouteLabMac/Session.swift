@@ -10,6 +10,8 @@ import Observation
     var discoveryError = ""
     var busy = false
     var status = ""
+    let history: LocationHistory
+    var latest: LocationEntry? { history.entries.first { $0.device == selected } }
     var target: CLLocation?
     private(set) var activeRoute: UUID?
     private var simulating: Bool { target != nil || activeRoute != nil }
@@ -18,7 +20,8 @@ import Observation
     typealias LocationCommand = ([String]) async throws -> Void
     private let send: LocationCommand
 
-    init(send: @escaping LocationCommand = { args in try await Tools.run(args) }) {
+    init(history: LocationHistory? = nil, send: @escaping LocationCommand = { args in try await Tools.run(args) }) {
+        self.history = history ?? LocationHistory()
         self.send = send
     }
 
@@ -76,11 +79,11 @@ import Observation
         defer { try? FileManager.default.removeItem(at: url) }
         do {
             try route.configuration(kmh: kmh).write(to: url, options: .atomic)
-            await simulate("route", ["--route-file", url.path], route: route.id)
+            await simulate("route", ["--route-file", url.path], track: (route, kmh))
         } catch { status = error.localizedDescription }
     }
 
-    private func simulate(_ command: String, _ options: [String], point: CLLocationCoordinate2D? = nil, route: UUID? = nil) async {
+    private func simulate(_ command: String, _ options: [String], point: CLLocationCoordinate2D? = nil, track: (GPXRoute, Double)? = nil) async {
         guard let id = selected, canSend else { return }
         busy = true
         defer { busy = false }
@@ -92,9 +95,11 @@ import Observation
             try await send(args)
             if let point {
                 target = CLLocation(latitude: point.latitude, longitude: point.longitude)
+                history.record(LocationEntry(device: id, point: point))
                 log("定位命令已成功")
-            } else if let route {
-                activeRoute = route
+            } else if let (route, speed) = track {
+                activeRoute = route.id
+                history.record(LocationEntry(device: id, route: route, speed: speed))
                 log("轨迹已发送")
             }
             status = ""
