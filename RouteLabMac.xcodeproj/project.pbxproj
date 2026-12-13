@@ -7,12 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A00000000000000000000000 /* ../RouteLab/RouteLab/MapCoordinates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000009 /* ../RouteLab/RouteLab/MapCoordinates.swift */; };
+		A00000000000000000000000 /* Shared/MapCoordinates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000009 /* Shared/MapCoordinates.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		111111111111111111111111 /* Mac.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Mac.xcconfig; sourceTree = SOURCE_ROOT; };
-		A00000000000000000000009 /* ../RouteLab/RouteLab/MapCoordinates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../RouteLab/RouteLab/MapCoordinates.swift; sourceTree = "<group>"; };
+		A00000000000000000000009 /* Shared/MapCoordinates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/MapCoordinates.swift; sourceTree = "<group>"; };
 		A0000000000000000000000A /* RouteLabMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = RouteLabMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -37,7 +37,7 @@
 			isa = PBXGroup;
 			children = (
 				A00000000000000000000008 /* RouteLabMac */,
-				A00000000000000000000009 /* ../RouteLab/RouteLab/MapCoordinates.swift */,
+				A00000000000000000000009 /* Shared/MapCoordinates.swift */,
 				A00000000000000000000004 /* Products */,
 				3E75214730CDAA2300FCBCC5 /* Recovered References */,
 			);
@@ -113,7 +113,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A00000000000000000000000 /* ../RouteLab/RouteLab/MapCoordinates.swift in Sources */,
+				A00000000000000000000000 /* Shared/MapCoordinates.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

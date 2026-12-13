@@ -4,17 +4,17 @@ Mac 端需要完整 Xcode。首次打开 Xcode 完成组件安装并选择命令
 
 ## 构建及分发
 
-在仓库根目录运行以下命令，或直接打开 `RouteLabMac/RouteLabMac.xcodeproj`。
+在仓库根目录运行以下命令，或直接打开 `RouteLabMac.xcodeproj`。
 
 ```sh
-xcodebuild -project RouteLabMac/RouteLabMac.xcodeproj -scheme RouteLabMac \
+xcodebuild -project RouteLabMac.xcodeproj -scheme RouteLabMac \
   -configuration Release -destination 'generic/platform=macOS' -derivedDataPath .build/Mac build
 open .build/Mac/Build/Products/Release/RouteLabMac.app
 ```
 
 把整个 `.app` 拷贝到其他 Mac。默认使用临时签名，未做 Developer ID 公证。系统要求验证开发者时，可在目标 Mac 从源码构建。地图仅在导入 GPX 或选择历史轨迹后预览路线。
 
-临时签名会随构建内容变化，导致旧授权无法匹配新版本。已有 Apple Development 证书的开发机可在 `RouteLabMac/Signing.local.xcconfig` 中设置 `CODE_SIGN_IDENTITY = Apple Development` 和 `DEVELOPMENT_TEAM = 你的团队 ID`，保持本机签名身份稳定。该文件不提交到 Git。首次更换签名后，若「App 管理」开关已开但未显示就绪，请在系统设置中移除旧条目，再添加当前运行的应用并开启授权。
+临时签名会随构建内容变化，导致旧授权无法匹配新版本。已有 Apple Development 证书的开发机可在 `Signing.local.xcconfig` 中设置 `CODE_SIGN_IDENTITY = Apple Development` 和 `DEVELOPMENT_TEAM = 你的团队 ID`，保持本机签名身份稳定。该文件不提交到 Git。首次更换签名后，若「App 管理」开关已开但未显示就绪，请在系统设置中移除旧条目，再添加当前运行的应用并开启授权。
 
 ## 首次启动与权限
 
@@ -59,7 +59,7 @@ open .build/Mac/Build/Products/Release/RouteLabMac.app
 
 ```sh
 mkdir -p .build
-swiftc RouteLab/RouteLab/MapCoordinates.swift RouteLabMac/RouteLabMac/{Devices,GPX,LocationHistory,Session,Tools}.swift \
+swiftc Shared/MapCoordinates.swift RouteLabMac/{Devices,GPX,LocationHistory,Session,Tools}.swift \
   scripts/check_mac_session.swift -o .build/check_mac_session
 .build/check_mac_session
 ```
