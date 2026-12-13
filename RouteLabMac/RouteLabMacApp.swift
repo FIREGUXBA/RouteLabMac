@@ -57,6 +57,8 @@ struct Workspace: View {
     @Environment(\.openSettings) private var openSettings
     @AppStorage("offsetMap") private var offset = true
     @State private var camera: MapCameraPosition = .automatic
+    @Namespace private var mapScope
+    @State private var mapPickCount = 0
     @State private var mac = MacLocation()
     @State private var search = PlaceSearch()
     @State private var names = PlaceNames()
@@ -165,11 +167,14 @@ struct Workspace: View {
         }
     }
 
+    // 地图预留区域直到松手才变化，浮动控件实时跟随面板左边缘。
+    private var panelDelta: CGFloat { (panelDragWidth ?? panelWidth) - panelWidth }
+
     private var map: some View {
         let latest = session.latest
         let simulated = latest?.position(at: simulationTime)
         return MapReader { reader in
-            Map(position: $camera) {
+            Map(position: $camera, scope: mapScope) {
                 if let fix = mac.location {
                     Annotation("此 Mac", coordinate: display(fix.coordinate), anchor: .center) {
                         Circle().fill(.blue).frame(width: 14, height: 14)
@@ -194,28 +199,36 @@ struct Workspace: View {
                 }
             }
             .onMapCameraChange { region = $0.region }
-            .onTapGesture { p in if !routeMode, let c = reader.convert(p, from: .local) { pick(c) } }
-            .mapControls { MapZoomStepper(); MapCompass(); MapScaleView() }
+            .onTapGesture { p in
+                guard !routeMode, let c = reader.convert(p, from: .local) else { return }
+                mapPickCount += 1
+                pick(c)
+            }
+            .mapControls { MapScaleView() }
             .ignoresSafeArea(.container, edges: .top)
             .overlay {
-                if !routeMode && !showSetup && !pairing && clearTarget == nil && !session.busy
-                    && search.results.isEmpty && search.status.isEmpty {
-                    MapPickHint()
+                if !routeMode && !showSetup {
+                    MapPickHint().id(mapPickCount)
+                        .opacity(pairing || clearTarget != nil || session.busy || !search.results.isEmpty || !search.status.isEmpty ? 0 : 1)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                VStack(spacing: 8) {
-                    Button {
-                        if let latest { withAnimation { focus(display(latest.position(at: Date()))) } }
-                    } label: {
-                        Image(systemName: "iphone").font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(latest == nil ? Color.secondary : .orange)
-                            .frame(width: 36, height: 36).contentShape(Circle())
-                    }.iconAction()
-                        .disabled(latest == nil).accessibilityLabel("定位到 iPhone 模拟位置")
-                        .help(latest == nil ? "当前设备无模拟位置" : "定位到 iPhone 模拟位置")
-                    macLocationButton
-                }.padding(.trailing, 10).padding(.bottom, 92)
+                HStack(alignment: .bottom, spacing: 8) {
+                    MapCompass(scope: mapScope).mapControlVisibility(.visible)
+                    VStack(spacing: 8) {
+                        Button {
+                            if let latest { withAnimation { focus(display(latest.position(at: Date()))) } }
+                        } label: {
+                            Image(systemName: "iphone").font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(latest == nil ? Color.secondary : .orange)
+                                .frame(width: 36, height: 36).contentShape(Circle())
+                        }.iconAction()
+                            .disabled(latest == nil).accessibilityLabel("定位到 iPhone 模拟位置")
+                            .help(latest == nil ? "当前设备无模拟位置" : "定位到 iPhone 模拟位置")
+                        macLocationButton
+                        MapZoomStepper(scope: mapScope)
+                    }
+                }.padding(.trailing, 10 + panelDelta).padding(.bottom, 10)
             }
             .task(id: latest?.id) {
                 simulationTime = Date()
@@ -239,11 +252,11 @@ struct Workspace: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 8).padding(.trailing, 8)
+                .padding(.top, 8).padding(.trailing, 8 + panelDelta)
                 .padding(.leading, columnVisibility == .all ? 8 : 78)
                 .ignoresSafeArea(.container, edges: .top)
             }
-        }
+        }.mapScope(mapScope)
     }
 
     private var searchField: some View {
