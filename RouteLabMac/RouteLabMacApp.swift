@@ -410,7 +410,6 @@ struct Workspace: View {
                 Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
             if !session.status.isEmpty { Text(session.status).font(.callout) }
-            Divider()
             historyHeader
         }.textSelection(.enabled)
     }
@@ -432,6 +431,7 @@ struct Workspace: View {
             }
             .padding(4)
             .background(Color.secondary.opacity(0.16), in: Capsule())
+            .frame(maxWidth: .infinity)
             if let error = session.history.error { Text(error).foregroundStyle(.orange) }
         }
     }
