@@ -102,7 +102,7 @@ struct SetupGuide: View {
                                 .buttonStyle(GuideSecondaryAction())
                         }
                     }
-                }.padding(2)
+                }.padding(2).overlay(OverlayScrollers())
             }
             .fixedSize(horizontal: false, vertical: true)
             if let finish {

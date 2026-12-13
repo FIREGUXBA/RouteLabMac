@@ -140,6 +140,7 @@ struct Workspace: View {
                             historyEntries
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 16).padding(.bottom, 16)
+                                .overlay(OverlayScrollers())
                         }
                     }
                     .frame(width: 290)
@@ -328,7 +329,7 @@ struct Workspace: View {
                     }.buttonStyle(.plain).help(result.title + " · " + result.address)
                     if result.id != results.last?.id { Divider() }
                 }
-            }.padding(.trailing, 8)
+            }.overlay(OverlayScrollers())
         }.frame(height: min(320, CGFloat(results.count) * 49)).id(search.query)
     }
 
