@@ -230,7 +230,6 @@ struct Workspace: View {
                         deviceBadge
                         searchField
                         Spacer(minLength: 0)
-                        refreshButton
                         settingsButton
                     }
                 }
@@ -283,16 +282,6 @@ struct Workspace: View {
             .help(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
             .accessibilityLabel(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
             .keyboardShortcut("s", modifiers: [.command, .control])
-    }
-
-    private var refreshButton: some View {
-        Button { Task { await session.refresh() } } label: {
-            Group {
-                if session.refreshing { ProgressView().controlSize(.small) }
-                else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
-            }.frame(width: 36, height: 36).contentShape(Circle())
-        }.iconAction()
-            .disabled(session.refreshing).help("刷新设备").accessibilityLabel("刷新设备")
     }
 
     private var settingsButton: some View {
