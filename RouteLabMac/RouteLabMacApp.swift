@@ -73,6 +73,7 @@ struct Workspace: View {
     @State private var favoritesOnly = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var showDeviceDetail = false
+    @State private var clearTarget: HistoryClearTarget?
     private var route: GPXRoute? { routes.indices.contains(segment) ? routes[segment] : nil }
 
     private var point: CLLocationCoordinate2D? {
@@ -460,16 +461,53 @@ struct Workspace: View {
 
     private var historyEntries: some View {
         let items = session.history.entries.filter { $0.device == session.selected && (!favoritesOnly || $0.favorite) }
+        let today = items.filter { Calendar.current.isDateInToday($0.sent) }
+        let earlier = items.filter { !Calendar.current.isDateInToday($0.sent) }
         return VStack(alignment: .leading, spacing: 10) {
             if items.isEmpty {
                 Text(favoritesOnly ? "点击记录旁的星标收藏" : "成功发送后，定位记录会显示在这里")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            LazyVStack(spacing: 8) {
-                ForEach(items) { item in
-                    historyRow(item)
+            if !today.isEmpty {
+                historyGroupHeader("今天", entries: today)
+                LazyVStack(spacing: 8) {
+                    ForEach(today) { item in
+                        historyRow(item)
+                    }
                 }
             }
+            if !earlier.isEmpty {
+                historyGroupHeader("更早", entries: earlier)
+                LazyVStack(spacing: 8) {
+                    ForEach(earlier) { item in
+                        historyRow(item)
+                    }
+                }
+            }
+        }
+        .alert("清除定位记录", isPresented: Binding(get: { clearTarget != nil }, set: { if !$0 { clearTarget = nil } })) {
+            Button("清除", role: .destructive) {
+                if let target = clearTarget { session.history.remove(target.ids) }
+                clearTarget = nil
+            }
+            Button("取消", role: .cancel) { clearTarget = nil }
+        } message: {
+            if let target = clearTarget {
+                Text("将删除「\(target.title)」的 \(target.ids.count) 条记录，删除后无法恢复。")
+            }
+        }
+    }
+
+    private func historyGroupHeader(_ title: String, entries: [LocationEntry]) -> some View {
+        HStack {
+            Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button("清除") {
+                clearTarget = HistoryClearTarget(title: title, ids: Set(entries.map(\.id)))
+            }
+            .font(.callout)
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
         }
     }
 
@@ -573,4 +611,9 @@ private struct ModeCard: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
+
+private struct HistoryClearTarget {
+    let title: String
+    let ids: Set<UUID>
 }

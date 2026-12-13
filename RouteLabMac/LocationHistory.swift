@@ -90,6 +90,12 @@ struct LocationEntry: Codable, Identifiable {
         save()
     }
 
+    func remove(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        entries.removeAll { ids.contains($0.id) }
+        save()
+    }
+
     func markRestored(device: String) {
         guard let index = entries.firstIndex(where: { $0.device == device }) else { return }
         entries[index].restoredAt = Date()
