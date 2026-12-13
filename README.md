@@ -4,13 +4,14 @@ Mac 端需要完整 Xcode。首次打开 Xcode 完成组件安装并选择命令
 
 ## 构建及分发
 
-在仓库根目录运行以下命令，或直接打开 `RouteLabMac.xcodeproj`。
+在 RouteLabMac 仓库根目录运行以下命令，或直接打开 `RouteLabMac.xcodeproj`。
 
 ```sh
-xcodebuild -project RouteLabMac.xcodeproj -scheme RouteLabMac \
-  -configuration Release -destination 'generic/platform=macOS' -derivedDataPath .build/Mac build
-open .build/Mac/Build/Products/Release/RouteLabMac.app
+./build.sh
+open build/Release/RouteLabMac.app
 ```
+
+脚本始终使用自身所在目录，生成 `build/Release/RouteLabMac.app` 和 `build/RouteLabMac.zip`，编译缓存保存在 `.build/Mac/`。在 Xcode 中直接构建时，应用也会输出到项目内的 `build/Debug/` 或 `build/Release/`。
 
 把整个 `.app` 拷贝到其他 Mac。默认使用临时签名，未做 Developer ID 公证。系统要求验证开发者时，可在目标 Mac 从源码构建。地图仅在导入 GPX 或选择历史轨迹后预览路线。
 
