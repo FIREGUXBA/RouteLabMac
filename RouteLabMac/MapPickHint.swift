@@ -19,7 +19,7 @@ struct MapPickHint: View {
                     Button("不再提示") { optedOut = true }.buttonStyle(.link)
                 }
                 .padding(.horizontal, 18).padding(.vertical, 12)
-                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                .animatedGlass(in: .rect(cornerRadius: 16), interactive: true)
                 .offset(y: -56)
             }
         }
@@ -29,7 +29,7 @@ struct MapPickHint: View {
             guard isKeyWindow && !optedOut else { return }
             do { try await Task.sleep(for: .seconds(10)) }
             catch { return }
-            visible = true
+            withAnimation(.smooth) { visible = true }
         }
     }
 }

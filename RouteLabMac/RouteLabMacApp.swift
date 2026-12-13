@@ -242,7 +242,7 @@ struct Workspace: View {
                 if let fix { withAnimation { focus(display(fix.coordinate)) } }
             }
             .overlay(alignment: .top) {
-                VStack(alignment: .leading, spacing: 8) {
+                GlassEffectContainer(spacing: 6) {
                     HStack(spacing: 8) {
                         if columnVisibility != .all { sidebarButton }
                         deviceBadge
@@ -271,12 +271,13 @@ struct Workspace: View {
         }
         .padding(.horizontal, 13)
         .frame(maxWidth: 330, minHeight: 36, maxHeight: 36)
-        .glassEffect(.regular, in: .capsule)
+        .animatedGlass(in: .capsule, interactive: true)
         .overlay(alignment: .topLeading) {
             if !search.status.isEmpty || !search.results.isEmpty {
                 searchPanel.offset(y: 44)
             }
         }
+        .animation(.smooth, value: !search.status.isEmpty || !search.results.isEmpty)
     }
 
     private var searchPanel: some View {
@@ -286,7 +287,7 @@ struct Workspace: View {
         }
         .padding(13)
         .frame(width: 330, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .animatedGlass(in: .rect(cornerRadius: 16))
     }
 
     private var sidebarButton: some View {
@@ -365,7 +366,7 @@ struct Workspace: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .animatedGlass(in: .capsule, interactive: true)
         .help(showDeviceDetail ? "点击收起设备详情" : "点击展开设备详情")
         .accessibilityLabel(showDeviceDetail ? "收起设备详情" : "展开设备详情")
     }
@@ -456,7 +457,7 @@ struct Workspace: View {
         }
         .frame(width: panelDragWidth ?? panelWidth)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .animatedGlass(in: .rect(cornerRadius: 24))
         .overlay(alignment: .leading) {
             Rectangle()
                 .fill(Color.clear)

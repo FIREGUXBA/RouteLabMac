@@ -38,11 +38,16 @@ struct SecondaryAction: ButtonStyle {
 }
 
 extension View {
+    func animatedGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        glassEffect(.regular.interactive(interactive), in: shape)
+            .glassEffectTransition(.materialize)
+    }
+
     /// 次要交互（纯图标）：玻璃圆钮配强调色图标。
     func iconAction() -> some View {
         buttonStyle(.plain)
             .foregroundStyle(Color.accentColor)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .animatedGlass(in: .circle, interactive: true)
     }
 }
 
