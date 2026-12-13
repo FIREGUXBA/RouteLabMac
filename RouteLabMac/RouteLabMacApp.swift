@@ -47,6 +47,7 @@ struct Workspace: View {
         && UserDefaults.standard.integer(forKey: "setupGuideVersion") == 0
     @AppStorage("offsetMap") private var offset = true
     @State private var camera: MapCameraPosition = .automatic
+    @State private var mac = MacLocation()
     @State private var query = ""
     @State private var matches: [MKMapItem] = []
     @State private var searchStatus = ""
@@ -169,6 +170,12 @@ struct Workspace: View {
     private var map: some View {
         MapReader { reader in
             Map(position: $camera) {
+                if let fix = mac.location {
+                    Annotation("此 Mac", coordinate: display(fix.coordinate), anchor: .center) {
+                        Circle().fill(.blue).frame(width: 14, height: 14)
+                            .overlay(Circle().stroke(.white, lineWidth: 2)).shadow(radius: 2)
+                    }
+                }
                 ForEach(Landmark.sites) { site in
                     MapPolyline(coordinates: site.outline.map(display)).stroke(.teal, lineWidth: 4)
                     Annotation(site.id + " · GPX", coordinate: display(site.center)) {
@@ -188,16 +195,12 @@ struct Workspace: View {
             }
             .onMapCameraChange { region = $0.region }
             .onAppear { if let site = Landmark.sites.first { show(site) } }
-            .overlay(alignment: .bottom) {
-                HStack {
-                    ForEach(Landmark.sites) { site in
-                        Button { show(site) } label: { Label(site.id, systemImage: "scope") }
-                    }
-                    Text("本地 GPX 参考线").font(.caption)
-                }.padding(8).background(.regularMaterial, in: Capsule()).padding(.bottom, 32)
-            }
             .onTapGesture { p in if !routeMode, let c = reader.convert(p, from: .local) { pick(c) } }
             .mapControls { MapZoomStepper(); MapCompass(); MapScaleView() }
+            .overlay(alignment: .bottomTrailing) { macLocationButton }
+            .onChange(of: mac.location) { _, fix in
+                if let fix { withAnimation { focus(display(fix.coordinate)) } }
+            }
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -219,6 +222,26 @@ struct Workspace: View {
                 }.padding(13).frame(maxWidth: 330).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).padding()
             }
         }
+    }
+
+    private var macLocationButton: some View {
+        Button { mac.request() } label: {
+            ZStack {
+                if mac.loading { ProgressView().controlSize(.small) }
+                else { Image(systemName: "location.fill").font(.system(size: 16)).foregroundStyle(Color.accentColor) }
+            }.frame(width: 36, height: 36).contentShape(Circle())
+        }
+        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+        .disabled(mac.loading).help("定位到当前 Mac 位置").accessibilityLabel("定位到当前 Mac 位置")
+        .padding(.trailing, 10).padding(.bottom, 92)
+        .alert("无法获取 Mac 位置", isPresented: Binding(get: { mac.error != nil }, set: { if !$0 { mac.error = nil } })) {
+            if mac.denied {
+                Button("打开定位服务") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices")!)
+                }
+            }
+            Button("关闭", role: .cancel) {}
+        } message: { Text(mac.error ?? "") }
     }
 
     private func show(_ site: Landmark) {

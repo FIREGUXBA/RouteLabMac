@@ -10,4 +10,6 @@ CURRENT_PROJECT_VERSION = 1
 CODE_SIGN_IDENTITY = -
 ENABLE_APP_SANDBOX = NO
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = 发现已配对的 iPhone 并连接开发服务
+INFOPLIST_KEY_NSLocationUsageDescription = 点击地图定位按钮时获取这台 Mac 的位置，用于在地图上显示当前位置。
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = 点击地图定位按钮时获取这台 Mac 的位置，用于在地图上显示当前位置。
 #include? "Signing.local.xcconfig"

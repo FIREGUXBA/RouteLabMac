@@ -63,7 +63,7 @@ struct SetupGuide: View {
             if finish != nil {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("欢迎使用 RouteLabMac").font(.title.bold())
-                    Text("在 Mac 上选点，向 iPhone 发送模拟位置。无需开启 Mac 定位服务。")
+                    Text("在地图上选点或导入 GPX，向 iPhone 发送模拟位置。")
                         .foregroundStyle(.secondary)
                 }
             }
