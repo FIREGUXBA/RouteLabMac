@@ -71,6 +71,7 @@ struct Workspace: View {
     @State private var simulationTime = Date()
     @State private var favoritesOnly = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var showDeviceDetail = false
     private var route: GPXRoute? { routes.indices.contains(segment) ? routes[segment] : nil }
 
     private var point: CLLocationCoordinate2D? {
@@ -333,22 +334,32 @@ struct Workspace: View {
     private var deviceBadge: some View {
         let phone = session.phone
         let tone: Color = phone == nil ? .secondary : phone?.state == "connected" ? .green : phone?.reachable == true ? .orange : .secondary
-        return HStack(spacing: 8) {
-            Image(systemName: "iphone").font(.callout)
-                .foregroundStyle(phone == nil ? Color.secondary : Color.accentColor)
-            Text(phone?.name ?? "请先在左侧选择 iPhone").font(.callout.weight(.semibold)).lineLimit(1)
-            if let phone {
-                Text("iOS \(phone.version) · \(phone.transport)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 4) {
-                    Circle().fill(tone).frame(width: 6, height: 6)
-                    Text(phone.status).font(.caption).foregroundStyle(.secondary)
+        return Button {
+            withAnimation(.snappy) { showDeviceDetail.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "iphone").font(.callout)
+                    .foregroundStyle(phone == nil ? Color.secondary : Color.accentColor)
+                Text(phone?.name ?? "请先在左侧选择 iPhone").font(.callout.weight(.semibold)).lineLimit(1)
+                if let phone {
+                    if showDeviceDetail {
+                        Text("iOS \(phone.version) · \(phone.transport)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    HStack(spacing: 4) {
+                        Circle().fill(tone).frame(width: 6, height: 6)
+                        if showDeviceDetail { Text(phone.status).font(.caption).foregroundStyle(.secondary) }
+                    }
                 }
             }
+            .padding(.horizontal, 13)
+            .frame(height: 36)
+            .fixedSize(horizontal: true, vertical: false)
+            .contentShape(Capsule())
         }
-        .padding(.horizontal, 13)
-        .frame(height: 36)
-        .fixedSize(horizontal: true, vertical: false)
-        .glassEffect(.regular, in: .capsule)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .help(showDeviceDetail ? "点击收起设备详情" : "点击展开设备详情")
+        .accessibilityLabel(showDeviceDetail ? "收起设备详情" : "展开设备详情")
     }
 
     private var macLocationButton: some View {
