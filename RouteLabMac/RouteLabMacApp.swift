@@ -14,6 +14,7 @@ import MapKit
             Workspace(session: lifecycle.session)
                 .task(id: updates.automatic) { await updates.monitor() }
         }.defaultSize(width: 1180, height: 780)
+        .windowStyle(.hiddenTitleBar)
         Settings { Preferences(session: lifecycle.session).environment(updates) }
     }
 }
@@ -53,6 +54,7 @@ struct Workspace: View {
     // Both previous versions recorded completion under different keys.
     @State private var showSetup = !UserDefaults.standard.bool(forKey: "setupCompleted")
         && UserDefaults.standard.integer(forKey: "setupGuideVersion") == 0
+    @Environment(\.openSettings) private var openSettings
     @AppStorage("offsetMap") private var offset = true
     @State private var camera: MapCameraPosition = .automatic
     @State private var mac = MacLocation()
@@ -113,6 +115,7 @@ struct Workspace: View {
                     if !session.discoveryError.isEmpty { Text(session.discoveryError).foregroundStyle(.orange) }
                 }
             }.navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 310)
+            .contentMargins(.top, 26, for: .scrollContent)
             .safeAreaInset(edge: .bottom) {
                 Button { pairing = true } label: { Label("配对设备", systemImage: "plus") }.padding()
                     .popover(isPresented: $pairing) {
@@ -139,10 +142,7 @@ struct Workspace: View {
             let pos = CLLocationCoordinate2D(latitude: a, longitude: b)
             if CLLocationCoordinate2DIsValid(pos) { fill(old ? pos.fromGCJ : pos) }
         }
-        .toolbar {
-            Button("刷新设备", systemImage: "arrow.clockwise") { Task { await session.refresh() } }.disabled(session.refreshing)
-            SettingsLink { Label("设置", systemImage: "gearshape") }
-        }
+        .toolbar(.hidden)
         .sheet(isPresented: $showSetup) {
             SetupGuide(session: session, finish: { showSetup = false })
                 .frame(width: 620, height: 620)
@@ -216,18 +216,38 @@ struct Workspace: View {
             }
             .overlay(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                        TextField("搜索地点", text: Binding(get: { search.query }, set: { search.search($0, near: region) }))
-                            .textFieldStyle(.plain).onSubmit { search.search(search.query, near: region, submit: true) }
-                        if !search.query.isEmpty {
-                            Button("清空", systemImage: "xmark.circle.fill") { search.search("", near: region) }
-                                .labelStyle(.iconOnly).buttonStyle(.plain)
+                    deviceBadge
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Image(systemName: "magnifyingglass")
+                            TextField("搜索地点", text: Binding(get: { search.query }, set: { search.search($0, near: region) }))
+                                .textFieldStyle(.plain).onSubmit { search.search(search.query, near: region, submit: true) }
+                            if !search.query.isEmpty {
+                                Button("清空", systemImage: "xmark.circle.fill") { search.search("", near: region) }
+                                    .labelStyle(.iconOnly).buttonStyle(.plain)
+                            }
                         }
-                    }
-                    if !search.status.isEmpty { Text(search.status).font(.caption) }
-                    if !search.results.isEmpty { searchResults }
-                }.padding(13).frame(maxWidth: 330).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).padding()
+                        if !search.status.isEmpty { Text(search.status).font(.caption) }
+                        if !search.results.isEmpty { searchResults }
+                    }.padding(13).frame(maxWidth: 330)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                }.padding()
+            }
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: 8) {
+                    Button { Task { await session.refresh() } } label: {
+                        Group {
+                            if session.refreshing { ProgressView().controlSize(.small) }
+                            else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
+                        }.frame(width: 36, height: 36).contentShape(Circle())
+                    }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                        .disabled(session.refreshing).help("刷新设备").accessibilityLabel("刷新设备")
+                    Button { openSettings() } label: {
+                        Image(systemName: "gearshape").font(.system(size: 15, weight: .semibold))
+                            .frame(width: 36, height: 36).contentShape(Circle())
+                    }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                        .help("设置").accessibilityLabel("打开设置")
+                }.padding()
             }
         }
     }
@@ -256,6 +276,28 @@ struct Workspace: View {
         }.frame(height: min(320, CGFloat(results.count) * 49)).id(search.query)
     }
 
+    private var deviceBadge: some View {
+        let phone = session.phone
+        let tone: Color = phone == nil ? .secondary : phone?.state == "connected" ? .green : phone?.reachable == true ? .orange : .secondary
+        return HStack(spacing: 10) {
+            Image(systemName: "iphone").font(.title2).foregroundStyle(phone == nil ? Color.secondary : Color.accentColor)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(phone?.name ?? "请先在左侧选择 iPhone").font(.headline).lineLimit(1)
+                if let phone {
+                    Text("iOS \(phone.version) · \(phone.transport)").font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 5) {
+                        Circle().fill(tone).frame(width: 6, height: 6)
+                        Text(phone.status).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 13).padding(.vertical, 9)
+        .frame(maxWidth: 330, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 14))
+    }
+
     private var macLocationButton: some View {
         Button { mac.request() } label: {
             ZStack {
@@ -277,8 +319,6 @@ struct Workspace: View {
 
     private var inspector: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text("设置手机位置").font(.title2.bold())
-            Label(session.phone?.name ?? "请先在左侧选择 iPhone", systemImage: "iphone")
             Picker("定位模式", selection: $routeMode) {
                 Text("静态定位").tag(false)
                 Text("轨迹定位").tag(true)
