@@ -74,6 +74,7 @@ struct Workspace: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @AppStorage("panelWidth") private var panelWidth: Double = 290
     @State private var panelDragStart: Double?
+    @State private var panelDragWidth: Double?
     @State private var panelHover = false
     @State private var showDeviceDetail = false
     @State private var clearTarget: HistoryClearTarget?
@@ -442,7 +443,7 @@ struct Workspace: View {
                     .padding(.horizontal, 16).padding(.top, 6)
             }
         }
-        .frame(width: panelWidth)
+        .frame(width: panelDragWidth ?? panelWidth)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .overlay(alignment: .leading) {
@@ -463,12 +464,18 @@ struct Workspace: View {
                         .onChanged { value in
                             if panelDragStart == nil { panelDragStart = panelWidth }
                             let proposed = (panelDragStart ?? panelWidth) - Double(value.translation.width)
-                            panelWidth = min(max(proposed, 260), 460)
+                            panelDragWidth = min(max(proposed, 260), 460)
                         }
-                        .onEnded { _ in panelDragStart = nil }
+                        .onEnded { _ in
+                            if let preview = panelDragWidth { panelWidth = preview }
+                            panelDragWidth = nil
+                            panelDragStart = nil
+                        }
                 )
         }
         .padding(.vertical, 10).padding(.trailing, 10)
+        // 拖动中预留宽度保持不变，地图不会跟着重新布局；松手后再提交新宽度
+        .frame(width: panelWidth + 10, alignment: .trailing)
         .ignoresSafeArea(.container, edges: .top)
     }
 
