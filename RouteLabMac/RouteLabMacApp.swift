@@ -334,7 +334,7 @@ struct Workspace: View {
 
     private var deviceBadge: some View {
         let phone = session.phone
-        let tone: Color = phone == nil ? .secondary : phone?.state == "connected" ? .green : phone?.reachable == true ? .orange : .secondary
+        let tone: Color = phone == nil ? .secondary : (phone?.state == "connected" || phone?.reachable == true) ? .green : .secondary
         return Button {
             withAnimation(.snappy) { showDeviceDetail.toggle() }
         } label: {
@@ -384,13 +384,19 @@ struct Workspace: View {
 
     private var inspector: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Picker("定位模式", selection: $routeMode) {
-                Text("静态定位").tag(false)
-                Text("轨迹定位").tag(true)
-            }.pickerStyle(.segmented).labelsHidden().disabled(session.busy)
-                .onChange(of: routeMode) { _, enabled in
-                    if enabled { fitRoute() } else if let point { focus(display(point)) }
+            HStack(spacing: 10) {
+                ModeCard(title: "静态定位", systemImage: "mappin.and.ellipse", isSelected: !routeMode) {
+                    withAnimation(.snappy) { routeMode = false }
                 }
+                ModeCard(title: "轨迹定位", systemImage: "point.topleft.down.to.point.bottomright.curvepath", isSelected: routeMode) {
+                    withAnimation(.snappy) { routeMode = true }
+                }
+            }
+            .disabled(session.busy)
+            .opacity(session.busy ? 0.5 : 1)
+            .onChange(of: routeMode) { _, enabled in
+                if enabled { fitRoute() } else if let point { focus(display(point)) }
+            }
             if routeMode {
                 RouteControls(session: session, routes: $routes, segment: $segment, speed: $speed, fit: fitRoute)
                     .onChange(of: route?.id) { fitRoute() }
@@ -415,12 +421,34 @@ struct Workspace: View {
 
     private var historyHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker("定位记录", selection: $favoritesOnly) {
-                Text("定位历史").tag(false)
-                Text("收藏").tag(true)
-            }.pickerStyle(.segmented).labelsHidden()
+            HStack(spacing: 4) {
+                historyToggle("clock.arrow.circlepath", "定位历史", isOn: !favoritesOnly) {
+                    withAnimation(.snappy) { favoritesOnly = false }
+                }
+                historyToggle("star", "收藏", isOn: favoritesOnly) {
+                    withAnimation(.snappy) { favoritesOnly = true }
+                }
+            }
+            .padding(4)
+            .background(Color.secondary.opacity(0.16), in: Capsule())
             if let error = session.history.error { Text(error).foregroundStyle(.orange) }
         }
+    }
+
+    private func historyToggle(_ icon: String, _ label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Color.secondary)
+                .frame(width: 32, height: 32)
+                .background(isOn ? Color.white : Color.clear, in: Circle())
+                .shadow(color: .black.opacity(isOn ? 0.14 : 0), radius: 2, y: 1)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .help(label)
     }
 
     private var historyEntries: some View {
@@ -485,5 +513,39 @@ struct Workspace: View {
             Button { if let point { Task { await session.locate(point) } } } label: {
                 Label("将手机定位到这里", systemImage: "location.fill").frame(maxWidth: .infinity)
             }.buttonStyle(PrimaryAction()).disabled(point == nil || !session.canSend)
+    }
+}
+
+/// 定位模式卡片：缩略图 + 下方标题，选中项加蓝色描边。
+private struct ModeCard: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.secondary.opacity(0.10))
+                    Image(systemName: systemImage)
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 62)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.25),
+                                      lineWidth: isSelected ? 2.5 : 1)
+                )
+                Text(title)
+                    .font(isSelected ? .callout.weight(.semibold) : .callout)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
