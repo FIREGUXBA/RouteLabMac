@@ -162,6 +162,19 @@ struct Workspace: View {
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                                 .background(session.selected == phone.id ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
                         }.buttonStyle(.plain).disabled(session.busy || session.closing)
+                        if session.selected == phone.id, session.debug != nil, let fix = session.fix {
+                            VStack(alignment: .leading, spacing: 5) {
+                                ViewThatFits(in: .horizontal) {
+                                    Text("实测  \(fix.location.coordinate.label)").fixedSize()
+                                    Text("实测\n\(fix.location.coordinate.label)").fixedSize(horizontal: false, vertical: true)
+                                }
+                                Text("\(fix.simulated ? "模拟来源" : "设备回报") · \(fix.date.formatted(date: .omitted, time: .standard))")
+                                    .foregroundStyle(.secondary)
+                                if let target = session.target {
+                                    Text(String(format: "偏差 %.1f m", target.distance(from: fix.location)))
+                                }
+                            }.font(.callout.monospacedDigit()).textSelection(.enabled).padding(.horizontal, 8)
+                        }
                     }
                     if session.phones.isEmpty { Text("未发现真机").foregroundStyle(.secondary) }
                     if !session.discoveryError.isEmpty { Text(session.discoveryError).foregroundStyle(.orange) }
@@ -282,10 +295,7 @@ struct Workspace: View {
                 GridRow { Text("纬度"); TextField("−90 … 90", text: $lat) }
                 GridRow { Text("经度"); TextField("−180 … 180", text: $lon) }
             }.textFieldStyle(.roundedBorder).onSubmit { if let point { focus(display(point)) } }
-            if let point {
-                Button { focus(display(point)) } label: { Label(point.label, systemImage: "scope").monospacedDigit() }.buttonStyle(.link)
-                Text("发送坐标 · WGS-84").font(.caption).foregroundStyle(.secondary)
-            } else { Text("点击地图或输入有效经纬度").foregroundStyle(.secondary) }
+            if point == nil { Text("点击地图或输入有效经纬度").foregroundStyle(.secondary) }
             Button { if let point { Task { await session.apply(point, probe: probe, confirm: confirmInstall) } } } label: {
                 Text("将手机定位到这里").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).controlSize(.large).disabled(point == nil || !session.canSend || session.needsClear)
@@ -295,12 +305,6 @@ struct Workspace: View {
             if session.needsClear { Text("上次操作状态未知。重连后请先清除定位。").foregroundStyle(.orange) }
             Text(session.status).font(.callout)
             if let target = session.target { Text("目标  \(target.coordinate.label)").monospacedDigit() }
-            if session.debug != nil, let fix = session.fix {
-                Divider()
-                Text("实测  \(fix.location.coordinate.label)").monospacedDigit()
-                Text("\(fix.simulated ? "模拟来源" : "设备回报") · \(fix.date.formatted(date: .omitted, time: .standard))")
-                if let target = session.target { Text(String(format: "偏差 %.1f m", target.distance(from: fix.location))).font(.title3.monospacedDigit()) }
-            }
         }.textSelection(.enabled)
     }
 
