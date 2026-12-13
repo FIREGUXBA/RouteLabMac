@@ -409,7 +409,7 @@ struct Workspace: View {
                     .onChange(of: route?.id) { fitRoute() }
             } else { staticControls }
             Button { Task { await session.restoreLocation() } } label: {
-                Label("恢复到默认定位", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
+                locationActionLabel("恢复到默认定位", icon: "arrow.uturn.backward", command: .clear)
             }.buttonStyle(SecondaryAction()).disabled(!session.canSend)
                 .help("停止模拟定位，让所选 iPhone 使用自身定位服务")
             if session.activeRoute != nil {
@@ -635,13 +635,25 @@ struct Workspace: View {
         camera = .rect(bounds.insetBy(dx: -max(180, bounds.width * 0.25), dy: -max(180, bounds.height * 0.35)))
     }
 
+    private func locationActionLabel(_ title: String, icon: String, command: Session.Command) -> some View {
+        let loading = session.pendingCommand == command
+        return Label(title, systemImage: icon)
+            .opacity(loading ? 0 : 1)
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if loading { ProgressView().controlSize(.small) }
+            }
+            .accessibilityLabel(title)
+            .accessibilityValue(loading ? "正在执行" : "")
+    }
+
     @ViewBuilder private var staticControls: some View {
             Grid(alignment: .leading, verticalSpacing: 10) {
                 GridRow { Text("纬度"); TextField("−90 … 90", text: $lat) }
                 GridRow { Text("经度"); TextField("−180 … 180", text: $lon) }
             }.textFieldStyle(.roundedBorder).onSubmit { if let point { focus(display(point)) } }
             Button { if let point { Task { await session.locate(point) } } } label: {
-                Label("将手机定位到这里", systemImage: "location.fill").frame(maxWidth: .infinity)
+                locationActionLabel("将手机定位到这里", icon: "location.fill", command: .coordinate)
             }.buttonStyle(PrimaryAction()).disabled(point == nil || !session.canSend)
     }
 }

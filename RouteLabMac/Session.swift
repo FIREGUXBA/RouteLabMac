@@ -8,7 +8,9 @@ import Observation
     var phone: Phone? { phones.first { $0.id == selected } }
     var refreshing = false
     var discoveryError = ""
-    var busy = false
+    enum Command: String { case coordinate, route, clear }
+    private(set) var pendingCommand: Command?
+    var busy: Bool { pendingCommand != nil }
     var status = ""
     let history: LocationHistory
     var latest: LocationEntry? {
@@ -65,7 +67,7 @@ import Observation
 
     func locate(_ point: CLLocationCoordinate2D) async {
         guard CLLocationCoordinate2DIsValid(point) else { return }
-        await simulate("coordinate", ["--latitude", String(point.latitude), "--longitude", String(point.longitude)], point: point)
+        await simulate(.coordinate, ["--latitude", String(point.latitude), "--longitude", String(point.longitude)], point: point)
     }
 
     func play(_ route: GPXRoute, kmh: Double) async {
@@ -73,20 +75,20 @@ import Observation
         defer { try? FileManager.default.removeItem(at: url) }
         do {
             try route.configuration(kmh: kmh).write(to: url, options: .atomic)
-            await simulate("route", ["--route-file", url.path], track: (route, kmh))
+            await simulate(.route, ["--route-file", url.path], track: (route, kmh))
         } catch { status = error.localizedDescription }
     }
 
     func restoreLocation() async {
-        await simulate("clear", [])
+        await simulate(.clear, [])
     }
 
-    private func simulate(_ command: String, _ options: [String], point: CLLocationCoordinate2D? = nil, track: (GPXRoute, Double)? = nil) async {
+    private func simulate(_ command: Command, _ options: [String], point: CLLocationCoordinate2D? = nil, track: (GPXRoute, Double)? = nil) async {
         guard let id = selected, canSend else { return }
-        busy = true
-        defer { busy = false }
-        let args = ["devicectl", "device", "simulate", "location", command, "--device", id, "-t", "15"] + options
-        status = command == "clear" ? "正在恢复默认定位…" : "发送中…"
+        pendingCommand = command
+        defer { pendingCommand = nil }
+        let args = ["devicectl", "device", "simulate", "location", command.rawValue, "--device", id, "-t", "15"] + options
+        status = command == .route ? "发送中…" : ""
         do {
             try await send(args)
             target = nil
@@ -97,7 +99,7 @@ import Observation
             } else if let (route, speed) = track {
                 activeRoute = route.id
                 history.record(LocationEntry(device: id, route: route, speed: speed))
-            } else if command == "clear" {
+            } else if command == .clear {
                 history.markRestored(device: id)
             }
             status = ""
