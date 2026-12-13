@@ -132,6 +132,7 @@ struct Workspace: View {
                     map
                     Divider()
                     ScrollView { inspector.padding(18) }.frame(width: 290)
+                        .ignoresSafeArea(.container, edges: .top)
                 }
             }
         }
@@ -215,43 +216,69 @@ struct Workspace: View {
             .onChange(of: mac.location) { _, fix in
                 if let fix { withAnimation { focus(display(fix.coordinate)) } }
             }
-            .overlay(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 10) {
-                    deviceBadge
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Image(systemName: "magnifyingglass")
-                            TextField("搜索地点", text: Binding(get: { search.query }, set: { search.search($0, near: region) }))
-                                .textFieldStyle(.plain).onSubmit { search.search(search.query, near: region, submit: true) }
-                            if !search.query.isEmpty {
-                                Button("清空", systemImage: "xmark.circle.fill") { search.search("", near: region) }
-                                    .labelStyle(.iconOnly).buttonStyle(.plain)
-                            }
-                        }
-                        if !search.status.isEmpty { Text(search.status).font(.caption) }
-                        if !search.results.isEmpty { searchResults }
-                    }.padding(13).frame(maxWidth: 330)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 16))
-                }.padding(.top, 8).padding(.leading, 8)
+            .overlay(alignment: .top) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        deviceBadge
+                        searchField
+                        Spacer(minLength: 0)
+                        refreshButton
+                        settingsButton
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8).padding(.horizontal, 8)
                 .ignoresSafeArea(.container, edges: .top)
             }
-            .overlay(alignment: .topTrailing) {
-                HStack(spacing: 8) {
-                    Button { Task { await session.refresh() } } label: {
-                        Group {
-                            if session.refreshing { ProgressView().controlSize(.small) }
-                            else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
-                        }.frame(width: 36, height: 36).contentShape(Circle())
-                    }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
-                        .disabled(session.refreshing).help("刷新设备").accessibilityLabel("刷新设备")
-                    Button { openSettings() } label: {
-                        Image(systemName: "gearshape").font(.system(size: 15, weight: .semibold))
-                            .frame(width: 36, height: 36).contentShape(Circle())
-                    }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
-                        .help("设置").accessibilityLabel("打开设置")
-                }.padding()
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("搜索地点", text: Binding(get: { search.query }, set: { search.search($0, near: region) }))
+                .textFieldStyle(.plain).onSubmit { search.search(search.query, near: region, submit: true) }
+            if !search.query.isEmpty {
+                Button("清空", systemImage: "xmark.circle.fill") { search.search("", near: region) }
+                    .labelStyle(.iconOnly).buttonStyle(.plain)
             }
         }
+        .padding(.horizontal, 13)
+        .frame(maxWidth: 330, minHeight: 36, maxHeight: 36)
+        .glassEffect(.regular, in: .capsule)
+        .overlay(alignment: .topLeading) {
+            if !search.status.isEmpty || !search.results.isEmpty {
+                searchPanel.offset(y: 44)
+            }
+        }
+    }
+
+    private var searchPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !search.status.isEmpty { Text(search.status).font(.caption) }
+            if !search.results.isEmpty { searchResults }
+        }
+        .padding(13)
+        .frame(width: 330, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private var refreshButton: some View {
+        Button { Task { await session.refresh() } } label: {
+            Group {
+                if session.refreshing { ProgressView().controlSize(.small) }
+                else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
+            }.frame(width: 36, height: 36).contentShape(Circle())
+        }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+            .disabled(session.refreshing).help("刷新设备").accessibilityLabel("刷新设备")
+    }
+
+    private var settingsButton: some View {
+        Button { openSettings() } label: {
+            Image(systemName: "gearshape").font(.system(size: 15, weight: .semibold))
+                .frame(width: 36, height: 36).contentShape(Circle())
+        }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+            .help("设置").accessibilityLabel("打开设置")
     }
 
     private var searchResults: some View {
@@ -293,8 +320,9 @@ struct Workspace: View {
                 }
             }
         }
-        .padding(.horizontal, 13).padding(.vertical, 8)
-        .fixedSize()
+        .padding(.horizontal, 13)
+        .frame(height: 36)
+        .fixedSize(horizontal: true, vertical: false)
         .glassEffect(.regular, in: .capsule)
     }
 
