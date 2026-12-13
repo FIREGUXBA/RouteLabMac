@@ -69,10 +69,10 @@ struct SetupGuide: View {
                 }
             }
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     appManagement
                     locationAccess
-                    section("hammer", "检查 Xcode", "真机操作必需", details: "安装并打开完整的 Xcode，完成首次组件安装。在 Settings → Locations → Command Line Tools 中选择该版本，再点「重新检查」。") {
+                    section("hammer", "检查 Xcode", details: "安装并打开完整的 Xcode，完成首次组件安装。在 Settings → Locations → Command Line Tools 中选择该版本，再点「重新检查」。") {
                         if checking {
                             HStack { ProgressView().controlSize(.small); Text("正在检查命令行工具…") }
                         } else if toolError.isEmpty {
@@ -82,6 +82,7 @@ struct SetupGuide: View {
                             Text(toolError).foregroundStyle(.orange)
                         }
                         HStack {
+                            Spacer()
                             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
                                 Button { NSWorkspace.shared.open(url) } label: { Label("打开 Xcode", systemImage: "hammer") }
                                     .buttonStyle(SecondaryAction())
@@ -93,20 +94,24 @@ struct SetupGuide: View {
                             Button("重新检查") { attempt += 1 }.buttonStyle(SecondaryAction()).disabled(checking)
                         }
                     }
-                    section("wifi", "本地网络访问", "Wi-Fi 连接", details: """
+                    section("wifi", "本地网络访问", details: """
                     让 Mac 和 iPhone 连入同一 Wi-Fi。如系统询问是否允许访问本地网络，请点「允许」。没有提示时可直接继续。使用 USB 可跳过此步。
 
                     如果曾经拒绝，请在「隐私与安全」→「本地网络」中允许对应的应用，然后重新查找设备。
                     """) {
-                        Link("打开隐私与安全 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
-                            .buttonStyle(SecondaryAction())
+                        HStack {
+                            Spacer()
+                            Link("打开隐私与安全 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
+                                .buttonStyle(SecondaryAction())
+                        }
                     }
-                    section("iphone", "配对 iPhone", "首次连接", details: """
+                    section("iphone", "配对 iPhone", details: """
                     iOS 27 及以上可在 Device Hub 选「+」→ Pair Nearby Device。旧系统首次请用 USB，如 Mac 询问，请允许配件连接。
 
                     解锁手机并确认信任，在「设置」→「隐私与安全性」中开启开发者模式，然后点「查找设备」。
                     """) {
                         HStack {
+                            Spacer()
                             Button("打开 Device Hub") { Task { pairError = await session.pair() } }
                                 .buttonStyle(SecondaryAction())
                             Button("查找设备") { Task { await session.refresh(); scanned = true } }
@@ -148,7 +153,7 @@ struct SetupGuide: View {
     }
 
     private var locationAccess: some View {
-        section("location.fill", "定位服务", "显示这台 Mac 的位置", details: """
+        section("location.fill", "定位服务", details: """
         应用启动时会自动询问一次位置权限，并把地图移到 Mac 当前所在位置。拒绝后地图不会自动定位，可在这里重新开启。
 
         若列表中没有应用，请在「隐私与安全」→「定位服务」中确认 RouteLabMac 已勾选。Mac 通过 Wi-Fi 定位，无需 GPS。
@@ -164,6 +169,7 @@ struct SetupGuide: View {
                 Text("尚未获取位置。").foregroundStyle(.secondary)
             }
             HStack {
+                Spacer()
                 Button("获取当前位置") { mac.request() }.buttonStyle(SecondaryAction()).disabled(mac.loading)
                 if mac.denied {
                     Link("打开定位服务 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices")!)
@@ -173,7 +179,7 @@ struct SetupGuide: View {
     }
 
     private var appManagement: some View {
-        section("app.badge.checkmark", "App 管理", "Mac 系统权限", details: """
+        section("app.badge.checkmark", "App 管理", details: """
         在「隐私与安全」→「App 管理」中开启 RouteLabMac。这项权限允许更新或删除其他 Mac 应用，运行 Xcode 工具时系统可能要求授权。
 
         列表中没有应用时，点「+」添加当前版本。若更新后开关已开但仍未就绪，请移除旧条目后重新添加当前应用，并按提示重启。
@@ -188,6 +194,7 @@ struct SetupGuide: View {
                     Text("当前系统无法自动检查，请在系统设置中确认。").foregroundStyle(.secondary)
                 }
                 HStack {
+                    Spacer()
                     Link("打开 App 管理 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AppBundles")!)
                         .buttonStyle(PrimaryAction())
                     Button("在访达中显示应用") {
@@ -198,21 +205,20 @@ struct SetupGuide: View {
         }
     }
 
-    private func section<Content: View>(_ icon: String, _ title: String, _ hint: String, details: String,
+    private func section<Content: View>(_ icon: String, _ title: String, details: String,
                                         @ViewBuilder content: () -> Content) -> some View {
         GroupBox {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: icon).font(.title2).foregroundStyle(Color.accentColor).frame(width: 26)
-                VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: icon).font(.title3).foregroundStyle(Color.accentColor).frame(width: 22)
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 4) {
                         Text(title).font(.headline)
                         InfoButton(title: title, details: details)
                         Spacer()
-                        Text(hint).font(.caption).foregroundStyle(.secondary)
                     }
                     content()
                 }
-            }.padding(8)
+            }.padding(2)
         }
     }
 

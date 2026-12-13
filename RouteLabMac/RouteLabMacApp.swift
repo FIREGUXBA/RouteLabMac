@@ -509,7 +509,6 @@ struct Workspace: View {
                 GridRow { Text("纬度"); TextField("−90 … 90", text: $lat) }
                 GridRow { Text("经度"); TextField("−180 … 180", text: $lon) }
             }.textFieldStyle(.roundedBorder).onSubmit { if let point { focus(display(point)) } }
-            if point == nil { Text("点击地图或输入有效经纬度").foregroundStyle(.secondary) }
             Button { if let point { Task { await session.locate(point) } } } label: {
                 Label("将手机定位到这里", systemImage: "location.fill").frame(maxWidth: .infinity)
             }.buttonStyle(PrimaryAction()).disabled(point == nil || !session.canSend)

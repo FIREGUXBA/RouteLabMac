@@ -11,12 +11,12 @@ struct RouteControls: View {
     @State private var message = ""
 
     var body: some View {
-        Button(action: importGPX) {
-            Label(routes.isEmpty ? "导入 GPX 文件…" : "更换 GPX 文件…", systemImage: "folder").frame(maxWidth: .infinity)
-        }.buttonStyle(SecondaryAction()).disabled(loading || session.busy)
-        if loading { ProgressView("读取轨迹…") }
-        if !message.isEmpty { Text(message).foregroundStyle(.orange) }
-        if routes.indices.contains(segment) {
+        VStack(alignment: .leading, spacing: 13) {
+            Button(action: importGPX) {
+                Label(routes.isEmpty ? "导入 GPX 文件…" : "更换 GPX 文件…", systemImage: "folder").frame(maxWidth: .infinity)
+            }.buttonStyle(SecondaryAction()).disabled(loading || session.busy)
+            if loading { ProgressView("读取轨迹…") }
+            if routes.indices.contains(segment) {
             let route = routes[segment]
             Text(route.name).lineLimit(2).truncationMode(.middle).help(route.name)
             if routes.count > 1 {
@@ -42,7 +42,11 @@ struct RouteControls: View {
                     .frame(maxWidth: .infinity)
             }.buttonStyle(PrimaryAction())
                 .disabled(loading || !session.canSend)
+            }
         }
+        .alert("无法导入轨迹", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
+            Button("好", role: .cancel) {}
+        } message: { Text(message) }
     }
 
     private func importGPX() {
