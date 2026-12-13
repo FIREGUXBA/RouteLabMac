@@ -19,9 +19,22 @@ open build/Release/RouteLabMac.app
 
 ## 软件更新
 
-「设置 → 通用 → 软件更新」可手动检查或关闭自动检查。应用启动及运行期间每 6 小时查询 [GitHub Releases](https://github.com/FIREGUXBA/RouteLabMac/releases)，每个新正式版自动提醒一次。点「前往 GitHub 下载」后下载 `RouteLabMac.dmg`，打开后把应用图标拖到「应用程序」文件夹，覆盖旧版本。应用关闭时不会检查。
+从旧版升级时，先从 [GitHub Releases](https://github.com/FIREGUXBA/RouteLabMac/releases) 手动安装一次支持 Sparkle 的版本。将应用拖入「应用程序」后再打开，直接从只读 DMG 运行无法原地更新。未经 Apple 公证的应用可能需要在「系统设置 → 隐私与安全」中确认打开。
 
-维护者推送 `v1.0.1` 这类三段数字标签时，GitHub Actions 会将标签版本写入构建产物并发布 DMG（拖拽安装）和 ZIP。工作流使用临时签名，未做 Apple 公证。
+从应用菜单选择「检查更新…」，或在「设置 → 通用 → 软件更新」管理自动检查。默认每 6 小时检查一次，沿用旧版本的自动检查偏好。确认更新后，Sparkle 下载 ZIP、验签、安装并重启。它使用最新正式版的 `appcast.xml`，首次发布该文件之前检查会报错。
+
+### 维护者发布
+
+在 `Mac.xcconfig` 中递增 `MARKETING_VERSION`，使用三段数字版本。Sparkle 通过 `CFBundleVersion` 比较版本，工程自动将其与发布版本同步。使用本机登录钥匙串中的 Sparkle 账户 `com.routelab.mac` 生成签名。可向脚本传入 Markdown 发布说明文件作为第一个参数。
+
+```sh
+./build.sh
+./scripts/sign_update.sh
+```
+
+将 `build/RouteLabMac.dmg`、`build/RouteLabMac.zip` 和 `build/appcast.xml` 一起上传到对应的 `v版本号` 正式版。签名后不要重新打包 ZIP 或修改清单。仓库内的 `Updates.plist` 只含公钥，请单独安全备份私钥，换机时需要同一把私钥。
+
+使用 GitHub Actions 时，先在仓库 Actions Secrets 配置 `SPARKLE_PRIVATE_KEY`，值为 Sparkle `generate_keys --account com.routelab.mac -x` 导出的密钥文件内容。推送 `v主版本.次版本.修订号` 标签后，工作流会构建、签名、验证并创建正式版。未配置密钥时请使用本机发布流程。更新签名只验证更新来源和内容完整性，不能替代 Apple 公证。
 
 ## 首次启动与权限
 

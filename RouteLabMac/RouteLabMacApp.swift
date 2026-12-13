@@ -8,13 +8,17 @@ import MapKit
 
 @main struct RouteLabMacApp: App {
     @NSApplicationDelegateAdaptor(Lifecycle.self) var lifecycle
-    @State private var updates = ReleaseUpdates()
+    private let updates = ReleaseUpdates()
     var body: some Scene {
         Window("RouteLabMac", id: "main") {
             Workspace(session: lifecycle.session)
-                .task(id: updates.automatic) { await updates.monitor() }
         }.defaultSize(width: 1180, height: 780)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") { updates.check() }.disabled(!updates.canCheck)
+            }
+        }
         Settings { Preferences().environment(updates) }
     }
 }

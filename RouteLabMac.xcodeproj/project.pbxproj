@@ -5,6 +5,10 @@
 	};
 	objectVersion = 77;
 	objects = {
+		B00000000000000000000001 = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/sparkle-project/Sparkle.git"; requirement = {kind = exactVersion; version = 2.10.1; }; };
+		B00000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = B00000000000000000000001; productName = Sparkle; };
+		B00000000000000000000003 = {isa = PBXBuildFile; productRef = B00000000000000000000002; };
+		B00000000000000000000004 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000003,); runOnlyForDeploymentPostprocessing = 0; };
 
 /* Begin PBXBuildFile section */
 		A00000000000000000000000 /* Shared/MapCoordinates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000009 /* Shared/MapCoordinates.swift */; };
@@ -58,6 +62,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A0000000000000000000000B /* Build configuration list for PBXNativeTarget "RouteLabMac" */;
 			buildPhases = (
+				B00000000000000000000004,
 				A0000000000000000000000C /* Sources */,
 				A0000000000000000000000D /* Resources */,
 			);
@@ -69,6 +74,7 @@
 				A00000000000000000000008 /* RouteLabMac */,
 			);
 			name = RouteLabMac;
+			packageProductDependencies = (B00000000000000000000002,);
 			productName = RouteLabMac;
 			productReference = A0000000000000000000000A /* RouteLabMac.app */;
 			productType = "com.apple.product-type.application";
@@ -88,6 +94,7 @@
 				Base,
 			);
 			mainGroup = A00000000000000000000003;
+			packageReferences = (B00000000000000000000001,);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A00000000000000000000004 /* Products */;
 			projectDirPath = "";
