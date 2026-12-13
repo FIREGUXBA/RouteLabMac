@@ -14,6 +14,7 @@ struct LocationEntry: Codable, Identifiable {
     let device: String
     var sent = Date()
     var favorite = false
+    var restoredAt: Date?
     let name: String
     let kmh: Double?
     let samples: [Sample]
@@ -86,6 +87,12 @@ struct LocationEntry: Codable, Identifiable {
     func toggle(_ id: UUID) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].favorite.toggle()
+        save()
+    }
+
+    func markRestored(device: String) {
+        guard let index = entries.firstIndex(where: { $0.device == device }) else { return }
+        entries[index].restoredAt = Date()
         save()
     }
 

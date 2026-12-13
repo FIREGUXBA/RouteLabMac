@@ -188,7 +188,7 @@ struct Workspace: View {
                             .frame(width: 36, height: 36).contentShape(Circle())
                     }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
                         .disabled(latest == nil).accessibilityLabel("定位到 iPhone 模拟位置")
-                        .help(latest == nil ? "当前设备尚无定位记录" : "定位到 iPhone 模拟位置")
+                        .help(latest == nil ? "当前设备无模拟位置" : "定位到 iPhone 模拟位置")
                     macLocationButton
                 }.padding(.trailing, 10).padding(.bottom, 92)
             }
@@ -279,6 +279,10 @@ struct Workspace: View {
                 RouteControls(session: session, routes: $routes, segment: $segment, speed: $speed, fit: fitRoute)
                     .onChange(of: route?.id) { fitRoute() }
             } else { staticControls }
+            Button { Task { await session.restoreLocation() } } label: {
+                Text("恢复到默认定位").frame(maxWidth: .infinity)
+            }.controlSize(.large).disabled(!session.canSend)
+                .help("停止模拟定位，让所选 iPhone 使用自身定位服务")
             if session.activeRoute != nil {
                 Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }

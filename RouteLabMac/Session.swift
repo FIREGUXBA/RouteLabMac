@@ -11,7 +11,10 @@ import Observation
     var busy = false
     var status = ""
     let history: LocationHistory
-    var latest: LocationEntry? { history.entries.first { $0.device == selected } }
+    var latest: LocationEntry? {
+        guard let entry = history.entries.first(where: { $0.device == selected }), entry.restoredAt == nil else { return nil }
+        return entry
+    }
     var target: CLLocation?
     private(set) var activeRoute: UUID?
     private var simulating: Bool { target != nil || activeRoute != nil }
@@ -83,16 +86,20 @@ import Observation
         } catch { status = error.localizedDescription }
     }
 
+    func restoreLocation() async {
+        await simulate("clear", [])
+    }
+
     private func simulate(_ command: String, _ options: [String], point: CLLocationCoordinate2D? = nil, track: (GPXRoute, Double)? = nil) async {
         guard let id = selected, canSend else { return }
         busy = true
         defer { busy = false }
         let args = ["devicectl", "device", "simulate", "location", command, "--device", id, "-t", "15"] + options
-        target = nil
-        activeRoute = nil
-        status = "发送中…"
+        status = command == "clear" ? "正在恢复默认定位…" : "发送中…"
         do {
             try await send(args)
+            target = nil
+            activeRoute = nil
             if let point {
                 target = CLLocation(latitude: point.latitude, longitude: point.longitude)
                 history.record(LocationEntry(device: id, point: point))
@@ -101,6 +108,9 @@ import Observation
                 activeRoute = route.id
                 history.record(LocationEntry(device: id, route: route, speed: speed))
                 log("轨迹已发送")
+            } else if command == "clear" {
+                history.markRestored(device: id)
+                log("已恢复默认定位")
             }
             status = ""
         } catch {
