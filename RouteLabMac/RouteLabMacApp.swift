@@ -215,19 +215,6 @@ struct Workspace: View {
                     macLocationButton
                 }.padding(.trailing, 10).padding(.bottom, 92)
             }
-            .overlay(alignment: .bottomLeading) {
-                Button {
-                    withAnimation { columnVisibility = columnVisibility == .all ? .detailOnly : .all }
-                } label: {
-                    Image(systemName: columnVisibility == .all ? "sidebar.left" : "sidebar.right")
-                        .font(.system(size: 15, weight: .semibold))
-                        .frame(width: 36, height: 36).contentShape(Circle())
-                }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
-                    .padding(.leading, 10).padding(.bottom, 44)
-                    .help(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
-                    .accessibilityLabel(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
-                    .keyboardShortcut("s", modifiers: [.command, .control])
-            }
             .task(id: latest?.id) {
                 simulationTime = Date()
                 guard let latest, latest.kmh != nil else { return }
@@ -248,6 +235,7 @@ struct Workspace: View {
                         refreshButton
                         settingsButton
                     }
+                    sidebarButton
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 8).padding(.trailing, 8)
@@ -285,6 +273,19 @@ struct Workspace: View {
         .padding(13)
         .frame(width: 330, alignment: .leading)
         .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private var sidebarButton: some View {
+        Button {
+            withAnimation { columnVisibility = columnVisibility == .all ? .detailOnly : .all }
+        } label: {
+            Image(systemName: columnVisibility == .all ? "sidebar.left" : "sidebar.right")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 36, height: 36).contentShape(Circle())
+        }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+            .help(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
+            .accessibilityLabel(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
+            .keyboardShortcut("s", modifiers: [.command, .control])
     }
 
     private var refreshButton: some View {
