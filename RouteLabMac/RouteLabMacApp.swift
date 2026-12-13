@@ -48,10 +48,7 @@ struct Workspace: View {
     @AppStorage("offsetMap") private var offset = true
     @State private var camera: MapCameraPosition = .automatic
     @State private var mac = MacLocation()
-    @State private var query = ""
-    @State private var matches: [MKMapItem] = []
-    @State private var searchStatus = ""
-    @State private var searchTask: Task<Void, Never>?
+    @State private var search = PlaceSearch()
     @State private var region: MKCoordinateRegion?
     @State private var lat = ""
     @State private var lon = ""
@@ -83,26 +80,7 @@ struct Workspace: View {
     }
     private func pick(_ mapPoint: CLLocationCoordinate2D) {
         fill(offset ? mapPoint.fromGCJ : mapPoint)
-        matches = []
-        searchStatus = ""
-        searchTask?.cancel()
-    }
-    private func search() {
-        searchTask?.cancel()
-        matches = []
-        guard !query.isEmpty else { searchStatus = ""; return }
-        searchStatus = "搜索中…"
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = query
-        if let region { request.region = region }
-        searchTask = Task {
-            do {
-                let response = try await MKLocalSearch(request: request).start()
-                guard !Task.isCancelled else { return }
-                matches = Array(response.mapItems.prefix(6))
-                searchStatus = matches.isEmpty ? "未找到地点" : ""
-            } catch { if !Task.isCancelled { searchStatus = error.localizedDescription } }
-        }
+        search.dismiss()
     }
 
     var body: some View {
@@ -236,23 +214,42 @@ struct Workspace: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Image(systemName: "magnifyingglass")
-                        TextField("搜索地点，按回车确认", text: $query).textFieldStyle(.plain).onSubmit(search)
-                        if !query.isEmpty { Button("清空", systemImage: "xmark.circle.fill") { query = ""; search() }.labelStyle(.iconOnly).buttonStyle(.plain) }
+                        TextField("搜索地点", text: Binding(get: { search.query }, set: { search.search($0, near: region) }))
+                            .textFieldStyle(.plain).onSubmit { search.search(search.query, near: region, submit: true) }
+                        if !search.query.isEmpty {
+                            Button("清空", systemImage: "xmark.circle.fill") { search.search("", near: region) }
+                                .labelStyle(.iconOnly).buttonStyle(.plain)
+                        }
                     }
-                    if !searchStatus.isEmpty { Text(searchStatus).font(.caption) }
-                    ForEach(matches, id: \.self) { item in
-                        Button {
-                            pick(item.location.coordinate); focus(item.location.coordinate); query = item.name ?? ""
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(item.name ?? "地点").fontWeight(.medium)
-                                Text(item.address?.fullAddress ?? "").font(.caption).foregroundStyle(.secondary)
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                    }
+                    if !search.status.isEmpty { Text(search.status).font(.caption) }
+                    if !search.results.isEmpty { searchResults }
                 }.padding(13).frame(maxWidth: 330).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).padding()
             }
         }
+    }
+
+    private var searchResults: some View {
+        let results = search.results
+        return ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(results) { result in
+                    Button {
+                        search.choose(result) { position in
+                            pick(position)
+                            focus(position)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(result.title).fontWeight(.medium).lineLimit(1)
+                            if !result.address.isEmpty {
+                                Text(result.address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).help(result.title + " · " + result.address)
+                    if result.id != results.last?.id { Divider() }
+                }
+            }.padding(.trailing, 8)
+        }.frame(height: min(320, CGFloat(results.count) * 49)).id(search.query)
     }
 
     private var macLocationButton: some View {
