@@ -8,8 +8,17 @@ jobs:
   release:
     runs-on: macos-26
     steps:
+      - name: Select signing environment
+        id: signing
+        run: |
+          echo "configured=${{ secrets.SPARKLE_PRIVATE_KEY != '' }}" >> "$GITHUB_OUTPUT"
+          if [[ "${{ secrets.SPARKLE_PRIVATE_KEY != '' }}" != true ]]; then
+            echo 'No CI signing key. Publish the signed assets from the release Mac.'
+          fi
       - uses: actions/checkout@v4
+        if: steps.signing.outputs.configured == 'true'
       - name: Build tagged version
+        if: steps.signing.outputs.configured == 'true'
         run: |
           version="${GITHUB_REF_NAME#v}"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -17,18 +26,21 @@ jobs:
           ./build.sh
           test "$(plutil -extract CFBundleShortVersionString raw build/Release/RouteLabMac.app/Contents/Info.plist)" = "$version"
       - name: Prepare release notes
+        if: steps.signing.outputs.configured == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
             -f tag_name="$GITHUB_REF_NAME" --jq '.body' > build/notes.md
       - name: Sign update archive and feed
+        if: steps.signing.outputs.configured == 'true'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           test -n "$SPARKLE_PRIVATE_KEY" || { echo 'Configure SPARKLE_PRIVATE_KEY or publish locally.'; exit 1; }
           ./scripts/sign_update.sh build/notes.md
       - name: Publish release
+        if: steps.signing.outputs.configured == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
