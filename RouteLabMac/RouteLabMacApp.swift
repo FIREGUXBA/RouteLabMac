@@ -8,11 +8,13 @@ import MapKit
 
 @main struct RouteLabMacApp: App {
     @NSApplicationDelegateAdaptor(Lifecycle.self) var lifecycle
+    @State private var updates = ReleaseUpdates()
     var body: some Scene {
         Window("RouteLabMac", id: "main") {
             Workspace(session: lifecycle.session)
+                .task(id: updates.automatic) { await updates.monitor() }
         }.defaultSize(width: 1180, height: 780)
-        Settings { Preferences(session: lifecycle.session) }
+        Settings { Preferences(session: lifecycle.session).environment(updates) }
     }
 }
 
@@ -41,6 +43,7 @@ private struct GeneralPreferences: View {
                 Text("适用于高德底图。若底图使用 WGS-84，请关闭。切换后请重新核对选点。")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            UpdateSettings()
         }.formStyle(.grouped)
     }
 }
@@ -59,7 +62,6 @@ struct Workspace: View {
     @State private var lon = ""
     @AppStorage("inputGCJ02") private var gcj = false
     @State private var pairing = false
-    @State private var showLog = true
     @State private var routeMode = false
     @State private var routes: [GPXRoute] = []
     @State private var segment = 0
@@ -128,8 +130,6 @@ struct Workspace: View {
                     Divider()
                     ScrollView { inspector.padding(18) }.frame(width: 290)
                 }
-                Divider()
-                if showLog { console }
             }
         }
         .frame(minWidth: 920, minHeight: 650)
@@ -141,7 +141,6 @@ struct Workspace: View {
         }
         .toolbar {
             Button("刷新设备", systemImage: "arrow.clockwise") { Task { await session.refresh() } }.disabled(session.refreshing)
-            Button("控制台", systemImage: "terminal") { showLog.toggle() }
             SettingsLink { Label("设置", systemImage: "gearshape") }
         }
         .sheet(isPresented: $showSetup) {
@@ -375,19 +374,5 @@ struct Workspace: View {
             Button { if let point { Task { await session.locate(point) } } } label: {
                 Text("将手机定位到这里").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).controlSize(.large).disabled(point == nil || !session.canSend)
-    }
-
-    private var console: some View {
-        VStack(spacing: 4) {
-            HStack {
-                Label("控制台", systemImage: "terminal")
-                Spacer()
-                Button("清空") { session.logs.removeAll() }
-            }.padding(.horizontal).padding(.top, 6)
-            ScrollView {
-                Text(session.logs.isEmpty ? "等待设备操作…" : session.logs.joined(separator: "\n"))
-                    .font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
-            }.defaultScrollAnchor(.bottom)
-        }.padding(.bottom, 10).frame(height: 145)
     }
 }

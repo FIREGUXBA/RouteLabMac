@@ -213,7 +213,6 @@ struct SetupGuide: View {
         } catch {
             guard !Task.isCancelled else { return }
             toolError = guidance
-            session.log(error.localizedDescription)
         }
     }
 }

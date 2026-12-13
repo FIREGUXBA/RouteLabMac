@@ -18,7 +18,6 @@ import Observation
     var target: CLLocation?
     private(set) var activeRoute: UUID?
     private var simulating: Bool { target != nil || activeRoute != nil }
-    var logs: [String] = []
     var canSend: Bool { phone?.reachable == true && !busy }
     typealias LocationCommand = ([String]) async throws -> Void
     private let send: LocationCommand
@@ -26,12 +25,6 @@ import Observation
     init(history: LocationHistory? = nil, send: @escaping LocationCommand = { args in try await Tools.run(args) }) {
         self.history = history ?? LocationHistory()
         self.send = send
-    }
-
-    func log(_ text: String) {
-        guard !text.isEmpty else { return }
-        logs.append(String(text.prefix(1800)))
-        if logs.count > 400 { logs.removeFirst(logs.count - 400) }
     }
 
     func refresh() async {
@@ -53,7 +46,6 @@ import Observation
             }
         } catch {
             discoveryError = "设备刷新失败，请检查 Xcode 和 xcode-select。"
-            if !Task.isCancelled { log(error.localizedDescription) }
         }
     }
 
@@ -67,7 +59,6 @@ import Observation
             }
             return nil
         } catch {
-            log(error.localizedDescription)
             return "无法打开 Device Hub，请在 Xcode 的 Open Developer Tool 菜单中打开。"
         }
     }
@@ -103,19 +94,15 @@ import Observation
             if let point {
                 target = CLLocation(latitude: point.latitude, longitude: point.longitude)
                 history.record(LocationEntry(device: id, point: point))
-                log("定位命令已成功")
             } else if let (route, speed) = track {
                 activeRoute = route.id
                 history.record(LocationEntry(device: id, route: route, speed: speed))
-                log("轨迹已发送")
             } else if command == "clear" {
                 history.markRestored(device: id)
-                log("已恢复默认定位")
             }
             status = ""
         } catch {
-            status = "命令失败，设备状态未知"
-            log(error.localizedDescription)
+            status = "命令失败，设备状态未知。\n\(error.localizedDescription.prefix(200))"
         }
     }
 

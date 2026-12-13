@@ -17,6 +17,12 @@ open build/Release/RouteLabMac.app
 
 临时签名会随构建内容变化，导致旧授权无法匹配新版本。已有 Apple Development 证书的开发机可在 `Signing.local.xcconfig` 中设置 `CODE_SIGN_IDENTITY = Apple Development` 和 `DEVELOPMENT_TEAM = 你的团队 ID`，保持本机签名身份稳定。该文件不提交到 Git。首次更换签名后，若「App 管理」开关已开但未显示就绪，请在系统设置中移除旧条目，再添加当前运行的应用并开启授权。
 
+## 软件更新
+
+「设置 → 通用 → 软件更新」可手动检查或关闭自动检查。应用启动及运行期间每 6 小时查询 [GitHub Releases](https://github.com/FIREGUXBA/RouteLabMac/releases)，每个新正式版自动提醒一次。点「前往 GitHub 下载」后下载并解压 `RouteLabMac.zip`，退出旧版本并替换应用。应用关闭时不会检查。
+
+维护者推送 `v1.0.1` 这类三段数字标签时，GitHub Actions 会将标签版本写入构建产物并发布 ZIP。工作流使用临时签名，未做 Apple 公证。
+
 ## 首次启动与权限
 
 每台 Mac 的当前用户首次打开时显示一次引导。以后直接进入主界面，已完成旧版引导的用户升级后也不会再次弹出。点击工具栏齿轮或按 `⌘,`，在「设置 → 权限与配置」中查看权限、检查 Xcode 和配对设备。「通用」保留地图选项。
@@ -48,7 +54,7 @@ open build/Release/RouteLabMac.app
 
 右下角橙色手机按钮跳转到所选 iPhone 最后成功发送的位置，蓝色箭头定位到 Mac。GPX 播放位置按发送时间、速度和路线估算，到达终点后停在终点。设备重启或其他工具修改位置后，标记仍代表本机最近一次发送记录，无法确认手机当前实测位置。
 
-每次成功发送都会在右侧增加一条记录。点星标收藏或取消收藏，点记录可预览并重新填入坐标或轨迹和速度，确认发送后才会修改手机定位。记录按设备区分，包含坐标、轨迹点、速度、时间和收藏状态，保存在本机 `~/Library/Application Support/com.routelab.mac/locations.plist`。控制台日志不保存。
+每次成功发送都会在右侧增加一条记录。点星标收藏或取消收藏，点记录可预览并重新填入坐标或轨迹和速度，确认发送后才会修改手机定位。记录按设备区分，包含坐标、轨迹点、速度、时间和收藏状态，保存在本机 `~/Library/Application Support/com.routelab.mac/locations.plist`。
 
 ## GPX 轨迹
 
