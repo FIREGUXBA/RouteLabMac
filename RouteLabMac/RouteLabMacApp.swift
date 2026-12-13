@@ -132,24 +132,7 @@ struct Workspace: View {
                     }
             }
         } detail: {
-            map
-                .safeAreaInset(edge: .trailing, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        inspector
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
-                        ScrollView {
-                            historyEntries
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 16).padding(.bottom, 16)
-                                .overlay(OverlayScrollers())
-                        }
-                    }
-                    .frame(width: 290)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                    .padding(.vertical, 10).padding(.trailing, 10)
-                    .ignoresSafeArea(.container, edges: .top)
-                }
+            map.safeAreaInset(edge: .trailing, spacing: 0) { sidePanel }
         }
         .frame(minWidth: 920, minHeight: 650)
         .onChange(of: gcj) { old, _ in
@@ -417,8 +400,44 @@ struct Workspace: View {
                 Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
             if !session.status.isEmpty { Text(session.status).font(.callout) }
-            historyHeader
         }.textSelection(.enabled)
+    }
+
+    /// 右侧面板：上方控件固定，历史/收藏切换浮在列表之上，列表顶部使用渐变模糊边缘。
+    private var sidePanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            inspector
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
+            ZStack(alignment: .top) {
+                ScrollView {
+                    historyEntries
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 76)
+                        .padding(.bottom, 16)
+                        .overlay(OverlayScrollers())
+                }
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .mask(
+                    VStack(spacing: 0) {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .clear, location: 0.55),
+                            .init(color: .black, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 76)
+                        Rectangle().fill(.black)
+                    }
+                )
+                historyHeader
+                    .padding(.horizontal, 16).padding(.top, 6)
+            }
+        }
+        .frame(width: 290)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding(.vertical, 10).padding(.trailing, 10)
+        .ignoresSafeArea(.container, edges: .top)
     }
 
     private func overlaps(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D?) -> Bool {
