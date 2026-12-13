@@ -57,9 +57,15 @@ struct GitHubRelease: Decodable {
             guard manual || UserDefaults.standard.string(forKey: "notifiedRelease") != tag else { return }
             let alert = NSAlert()
             alert.messageText = "RouteLabMac \(tag) 已发布"
-            alert.informativeText = "当前版本 \(current)\n\n" + String((release.body ?? "").prefix(600))
+            alert.informativeText = "当前版本 \(current)"
             alert.addButton(withTitle: "前往 GitHub 下载")
             alert.addButton(withTitle: "稍后")
+            let body = release.body ?? ""
+            if !body.isEmpty {
+                let notes = NSHostingView(rootView: ReleaseNotes(text: body).frame(width: 460, height: 300))
+                notes.frame = NSRect(x: 0, y: 0, width: 460, height: 300)
+                alert.accessoryView = notes
+            }
             if alert.runModal() == .alertFirstButtonReturn {
                 NSWorkspace.shared.open(Self.page.appendingPathComponent("tag").appendingPathComponent(tag))
             }
@@ -86,5 +92,52 @@ struct UpdateSettings: View {
             }
             if !updates.status.isEmpty { Text(updates.status).foregroundStyle(.secondary) }
         }
+    }
+}
+
+/// 更新说明：按行解析标题和列表，行内用 Markdown 渲染加粗、代码和链接，内容可上下滚动。
+private struct ReleaseNotes: View {
+    let text: String
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(text.components(separatedBy: .newlines).enumerated()), id: \.offset) { _, line in
+                    row(line)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2).padding(.trailing, 10)
+        }
+        .environment(\.openURL, OpenURLAction { url in
+            NSWorkspace.shared.open(url)
+            return .handled
+        })
+    }
+
+    @ViewBuilder
+    private func row(_ raw: String) -> some View {
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        if line.isEmpty {
+            Color.clear.frame(height: 2)
+        } else if line.hasPrefix("### ") {
+            Text(inline(String(line.dropFirst(4)))).font(.subheadline.weight(.semibold))
+        } else if line.hasPrefix("## ") {
+            Text(inline(String(line.dropFirst(3)))).font(.headline).padding(.top, 4)
+        } else if line.hasPrefix("# ") {
+            Text(inline(String(line.dropFirst(2)))).font(.title3.weight(.semibold)).padding(.top, 4)
+        } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("•")
+                Text(inline(String(line.dropFirst(2))))
+            }
+            .padding(.leading, 6)
+        } else {
+            Text(inline(line))
+        }
+    }
+
+    private func inline(_ line: String) -> AttributedString {
+        (try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(line)
     }
 }
