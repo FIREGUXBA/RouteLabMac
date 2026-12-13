@@ -25,7 +25,7 @@ open build/Release/RouteLabMac.app
 
 ### 维护者发布
 
-在 `Mac.xcconfig` 中递增 `MARKETING_VERSION`，使用三段数字版本。Sparkle 通过 `CFBundleVersion` 比较版本，工程自动将其与发布版本同步。使用本机登录钥匙串中的 Sparkle 账户 `com.routelab.mac` 生成签名。可向脚本传入 Markdown 发布说明文件作为第一个参数。
+在 `Mac.xcconfig` 中递增 `MARKETING_VERSION`，使用三段数字版本。Sparkle 通过 `CFBundleVersion` 比较版本，同一版本重新发布时递增第四段构建号。使用本机登录钥匙串中的 Sparkle 账户 `com.routelab.mac` 生成签名。可向脚本传入 Markdown 发布说明文件作为第一个参数。
 
 ```sh
 ./build.sh

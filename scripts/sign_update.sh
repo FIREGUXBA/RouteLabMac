@@ -18,7 +18,8 @@ codesign --verify --deep --strict "$app"
 info="$app/Contents/Info.plist"
 version=$(plutil -extract CFBundleShortVersionString raw "$info")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-test "$(plutil -extract CFBundleVersion raw "$info")" = "$version"
+build=$(plutil -extract CFBundleVersion raw "$info")
+[[ "$build" == "$version" || ( "${build%.*}" == "$version" && "${build##*.}" =~ ^[0-9]+$ ) ]]
 test "$(plutil -extract SUPublicEDKey raw "$info")" = "$(plutil -extract SUPublicEDKey raw Updates.plist)"
 if [[ $# -gt 0 ]]; then cp "$1" "$stage/RouteLabMac.md"; fi
 args=(--maximum-deltas 0 --embed-release-notes --download-url-prefix "https://github.com/FIREGUXBA/RouteLabMac/releases/download/v$version/")
