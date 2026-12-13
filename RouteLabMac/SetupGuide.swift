@@ -83,11 +83,14 @@ struct SetupGuide: View {
                         }
                         HStack {
                             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.dt.Xcode") {
-                                Button("打开 Xcode") { NSWorkspace.shared.open(url) }
+                                Button { NSWorkspace.shared.open(url) } label: { Label("打开 Xcode", systemImage: "hammer") }
+                                    .buttonStyle(SecondaryAction())
                             } else {
-                                Link("下载 Xcode", destination: URL(string: "https://apps.apple.com/app/id497799835")!)
+                                Link(destination: URL(string: "https://apps.apple.com/app/id497799835")!) {
+                                    Label("下载 Xcode", systemImage: "arrow.down.circle")
+                                }.buttonStyle(SecondaryAction())
                             }
-                            Button("重新检查") { attempt += 1 }.disabled(checking)
+                            Button("重新检查") { attempt += 1 }.buttonStyle(SecondaryAction()).disabled(checking)
                         }
                     }
                     section("wifi", "本地网络访问", "Wi-Fi 连接", details: """
@@ -96,6 +99,7 @@ struct SetupGuide: View {
                     如果曾经拒绝，请在「隐私与安全」→「本地网络」中允许对应的应用，然后重新查找设备。
                     """) {
                         Link("打开隐私与安全 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
+                            .buttonStyle(SecondaryAction())
                     }
                     section("iphone", "配对 iPhone", "首次连接", details: """
                     iOS 27 及以上可在 Device Hub 选「+」→ Pair Nearby Device。旧系统首次请用 USB，如 Mac 询问，请允许配件连接。
@@ -104,8 +108,9 @@ struct SetupGuide: View {
                     """) {
                         HStack {
                             Button("打开 Device Hub") { Task { pairError = await session.pair() } }
+                                .buttonStyle(SecondaryAction())
                             Button("查找设备") { Task { await session.refresh(); scanned = true } }
-                                .disabled(session.refreshing)
+                                .buttonStyle(SecondaryAction()).disabled(session.refreshing)
                             if session.refreshing { ProgressView().controlSize(.small) }
                         }
                         if let pairError { Text(pairError).foregroundStyle(.orange) }
@@ -120,7 +125,8 @@ struct SetupGuide: View {
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
                     Button("进入主界面", action: finish)
-                        .keyboardShortcut(.defaultAction).controlSize(.large)
+                        .buttonStyle(PrimaryAction())
+                        .keyboardShortcut(.defaultAction)
                 }
             }
         }
@@ -158,7 +164,7 @@ struct SetupGuide: View {
                 Text("尚未获取位置。").foregroundStyle(.secondary)
             }
             HStack {
-                Button("获取当前位置") { mac.request() }.disabled(mac.loading)
+                Button("获取当前位置") { mac.request() }.buttonStyle(SecondaryAction()).disabled(mac.loading)
                 if mac.denied {
                     Link("打开定位服务 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices")!)
                 }
@@ -183,10 +189,10 @@ struct SetupGuide: View {
                 }
                 HStack {
                     Link("打开 App 管理 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AppBundles")!)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(PrimaryAction())
                     Button("在访达中显示应用") {
                         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                    }
+                    }.buttonStyle(SecondaryAction())
                 }
             }
         }

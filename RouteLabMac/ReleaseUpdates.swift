@@ -82,7 +82,7 @@ struct UpdateSettings: View {
                 Link("发布记录", destination: ReleaseUpdates.page)
                 Button(updates.checking ? "检查中…" : "检查更新") {
                     Task { await updates.check(manual: true) }
-                }.disabled(updates.checking)
+                }.buttonStyle(SecondaryAction()).disabled(updates.checking)
             }
             if !updates.status.isEmpty { Text(updates.status).foregroundStyle(.secondary) }
         }

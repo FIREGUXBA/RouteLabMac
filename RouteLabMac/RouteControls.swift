@@ -13,7 +13,7 @@ struct RouteControls: View {
     var body: some View {
         Button(action: importGPX) {
             Label(routes.isEmpty ? "导入 GPX 文件…" : "更换 GPX 文件…", systemImage: "folder").frame(maxWidth: .infinity)
-        }.controlSize(.large).disabled(loading || session.busy)
+        }.buttonStyle(SecondaryAction()).disabled(loading || session.busy)
         if loading { ProgressView("读取轨迹…") }
         if !message.isEmpty { Text(message).foregroundStyle(.orange) }
         if routes.indices.contains(segment) {
@@ -26,7 +26,7 @@ struct RouteControls: View {
             }
             Button(action: fit) {
                 Label(String(format: "%.2f km · %d 个点", route.meters / 1000, route.points.count), systemImage: "scope")
-            }.buttonStyle(.link)
+            }.buttonStyle(SecondaryAction())
             Stepper(value: $speed, in: 0.5...200, step: 0.5) {
                 Text(String(format: "匀速  %.1f km/h", speed)).monospacedDigit()
             }
@@ -37,8 +37,10 @@ struct RouteControls: View {
                 let kmh = speed
                 Task { await session.play(route, kmh: kmh) }
             } label: {
-                Text(session.activeRoute == route.id ? "重新播放轨迹" : "开始轨迹定位").frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large)
+                Label(session.activeRoute == route.id ? "重新播放轨迹" : "开始轨迹定位",
+                      systemImage: session.activeRoute == route.id ? "arrow.clockwise" : "play.fill")
+                    .frame(maxWidth: .infinity)
+            }.buttonStyle(PrimaryAction())
                 .disabled(loading || !session.canSend)
         }
     }

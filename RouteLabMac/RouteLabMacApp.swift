@@ -119,12 +119,13 @@ struct Workspace: View {
             }.navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 310)
             .contentMargins(.top, 26, for: .scrollContent)
             .safeAreaInset(edge: .bottom) {
-                Button { pairing = true } label: { Label("配对设备", systemImage: "plus") }.padding()
+                Button { pairing = true } label: { Label("配对设备", systemImage: "plus") }
+                    .buttonStyle(SecondaryAction()).padding()
                     .popover(isPresented: $pairing) {
                         VStack(alignment: .leading, spacing: 14) {
                             Text("无线配对").font(.headline)
                             Text("iOS 27 及以上请连接同一 Wi-Fi，在 Device Hub 点 + → Pair Nearby Device，按提示确认信任并开启开发者模式。旧系统首次配对需要 USB。")
-                            Button("打开 Device Hub") { pairing = false; Task { await session.pair() } }.buttonStyle(.borderedProminent)
+                            Button("打开 Device Hub") { pairing = false; Task { await session.pair() } }.buttonStyle(PrimaryAction())
                         }.padding().frame(width: 300)
                     }
             }
@@ -210,7 +211,7 @@ struct Workspace: View {
                         Image(systemName: "iphone").font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(latest == nil ? Color.secondary : .orange)
                             .frame(width: 36, height: 36).contentShape(Circle())
-                    }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                    }.iconAction()
                         .disabled(latest == nil).accessibilityLabel("定位到 iPhone 模拟位置")
                         .help(latest == nil ? "当前设备无模拟位置" : "定位到 iPhone 模拟位置")
                     macLocationButton
@@ -283,7 +284,7 @@ struct Workspace: View {
             Image(systemName: columnVisibility == .all ? "sidebar.left" : "sidebar.right")
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 36, height: 36).contentShape(Circle())
-        }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+        }.iconAction()
             .help(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
             .accessibilityLabel(columnVisibility == .all ? "收起侧边栏" : "展开侧边栏")
             .keyboardShortcut("s", modifiers: [.command, .control])
@@ -295,7 +296,7 @@ struct Workspace: View {
                 if session.refreshing { ProgressView().controlSize(.small) }
                 else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
             }.frame(width: 36, height: 36).contentShape(Circle())
-        }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+        }.iconAction()
             .disabled(session.refreshing).help("刷新设备").accessibilityLabel("刷新设备")
     }
 
@@ -303,7 +304,7 @@ struct Workspace: View {
         Button { openSettings() } label: {
             Image(systemName: "gearshape").font(.system(size: 15, weight: .semibold))
                 .frame(width: 36, height: 36).contentShape(Circle())
-        }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+        }.iconAction()
             .help("设置").accessibilityLabel("打开设置")
     }
 
@@ -369,7 +370,7 @@ struct Workspace: View {
                 else { Image(systemName: "location.fill").font(.system(size: 16)).foregroundStyle(Color.accentColor) }
             }.frame(width: 36, height: 36).contentShape(Circle())
         }
-        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+        .iconAction()
         .disabled(mac.loading).help("定位到当前 Mac 位置").accessibilityLabel("定位到当前 Mac 位置")
         .alert("无法获取 Mac 位置", isPresented: Binding(get: { mac.error != nil }, set: { if !$0 { mac.error = nil } })) {
             if mac.denied {
@@ -395,8 +396,8 @@ struct Workspace: View {
                     .onChange(of: route?.id) { fitRoute() }
             } else { staticControls }
             Button { Task { await session.restoreLocation() } } label: {
-                Text("恢复到默认定位").frame(maxWidth: .infinity)
-            }.controlSize(.large).disabled(!session.canSend)
+                Label("恢复到默认定位", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity)
+            }.buttonStyle(SecondaryAction()).disabled(!session.canSend)
                 .help("停止模拟定位，让所选 iPhone 使用自身定位服务")
             if session.activeRoute != nil {
                 Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -482,7 +483,7 @@ struct Workspace: View {
             }.textFieldStyle(.roundedBorder).onSubmit { if let point { focus(display(point)) } }
             if point == nil { Text("点击地图或输入有效经纬度").foregroundStyle(.secondary) }
             Button { if let point { Task { await session.locate(point) } } } label: {
-                Text("将手机定位到这里").frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(point == nil || !session.canSend)
+                Label("将手机定位到这里", systemImage: "location.fill").frame(maxWidth: .infinity)
+            }.buttonStyle(PrimaryAction()).disabled(point == nil || !session.canSend)
     }
 }
