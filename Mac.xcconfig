@@ -11,3 +11,4 @@ CODE_SIGN_IDENTITY = -
 ENABLE_APP_SANDBOX = NO
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = 发现已配对的 iPhone 并连接开发服务
+#include? "Signing.local.xcconfig"

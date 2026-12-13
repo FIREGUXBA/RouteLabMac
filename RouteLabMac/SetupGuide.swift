@@ -1,10 +1,29 @@
 import SwiftUI
 
+private enum AppManagementAccess {
+    case checking, ready, needsSetup, unavailable
+
+    // macOS has no public App Management status API. Resolve the read-only
+    // preflight at runtime and keep manual setup available if it changes.
+    private static let framework = dlopen("/System/Library/PrivateFrameworks/TCC.framework/TCC", RTLD_LAZY | RTLD_LOCAL)
+
+    static func check() async -> Self {
+        typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
+        guard let framework,
+              let symbol = dlsym(framework, "TCCAccessPreflight"),
+              let service = dlsym(framework, "kTCCServiceSystemPolicyAppBundles") else { return .unavailable }
+        let preflight = unsafeBitCast(symbol, to: Preflight.self)
+        switch preflight(service.load(as: CFString.self), nil) {
+        case 0: return .ready
+        case 1, 2: return .needsSetup
+        default: return .unavailable
+        }
+    }
+}
+
 struct SetupGuide: View {
-    static let version = 2
     let session: Session
-    let firstLaunch: Bool
-    let finish: () -> Void
+    var finish: (() -> Void)? = nil
     @State private var attempt = 0
     @State private var checking = true
     @State private var xcodeVersion = ""
@@ -12,28 +31,21 @@ struct SetupGuide: View {
     @State private var pairError: String?
     @State private var scanned = false
     @State private var showDetails = false
+    @State private var appAccess = AppManagementAccess.checking
+    @State private var frontApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(firstLaunch ? "欢迎使用 RouteLabMac" : "权限与配置").font(.title.bold())
-                Text("在 Mac 上选点，向 iPhone 发送模拟位置。无需开启 Mac 定位服务。")
-                    .foregroundStyle(.secondary)
+            if finish != nil {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("欢迎使用 RouteLabMac").font(.title.bold())
+                    Text("在 Mac 上选点，向 iPhone 发送模拟位置。无需开启 Mac 定位服务。")
+                        .foregroundStyle(.secondary)
+                }
             }
             ScrollView {
                 VStack(spacing: 12) {
-                    section("app.badge.checkmark", "允许 App 管理", "Mac 系统权限") {
-                        Text("打开「隐私与安全」→「App 管理」，开启 RouteLabMac 右侧的开关。这项权限允许更新或删除其他 Mac 应用，运行 Xcode 工具时系统可能要求授权。")
-                        Text("如果列表里没有 RouteLabMac，点「+」添加当前运行的应用。按系统提示完成验证，如需重启，请重新打开 RouteLabMac。")
-                            .foregroundStyle(.secondary)
-                        HStack {
-                            Link("打开 App 管理 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AppBundles")!)
-                                .buttonStyle(.borderedProminent)
-                            Button("在访达中显示应用") {
-                                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
-                            }
-                        }
-                    }
+                    appManagement
                     section("hammer", "检查 Xcode", "真机操作必需") {
                         if checking {
                             HStack { ProgressView().controlSize(.small); Text("正在检查命令行工具…") }
@@ -67,7 +79,7 @@ struct SetupGuide: View {
                             if session.refreshing { ProgressView().controlSize(.small) }
                         }
                         if let pairError { Text(pairError).foregroundStyle(.orange) }
-                        if scanned || !firstLaunch { discoveryResult }
+                        if scanned || finish == nil { discoveryResult }
                     }
                     DisclosureGroup("调试签名、文件访问与手机定位（可选）", isExpanded: $showDetails) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -78,17 +90,57 @@ struct SetupGuide: View {
                     }.padding(.horizontal, 4)
                 }.padding(2)
             }
-            Divider()
-            HStack {
-                Text(firstLaunch ? "进入后自动查找设备。可从工具栏「权限与配置」再次打开。" : "检查和查找设备不会改变手机定位。")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button(firstLaunch ? "进入主界面" : "完成", action: finish)
-                    .keyboardShortcut(.defaultAction).controlSize(.large)
+            if let finish {
+                Divider()
+                HStack {
+                    Text("进入后自动查找设备。以后可在「设置 → 权限与配置」中查看。")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("进入主界面", action: finish)
+                        .keyboardShortcut(.defaultAction).controlSize(.large)
+                }
             }
         }
-        .padding(24).frame(width: 620, height: 620)
+        .padding(finish == nil ? 16 : 24)
         .task(id: attempt) { await checkTools() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { note in
+            frontApp = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+        }
+        .task(id: frontApp) {
+            repeat {
+                let access = await AppManagementAccess.check()
+                guard !Task.isCancelled else { return }
+                appAccess = access
+                // Keep the visible card current while the user is in System Settings.
+                guard frontApp == "com.apple.systempreferences", access != .unavailable else { return }
+                try? await Task.sleep(for: .seconds(2))
+            } while !Task.isCancelled
+        }
+    }
+
+    private var appManagement: some View {
+        section("app.badge.checkmark", "App 管理", "Mac 系统权限") {
+            switch appAccess {
+            case .checking:
+                HStack { ProgressView().controlSize(.small); Text("正在检查权限…") }
+            case .ready:
+                Label("已就绪", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            case .needsSetup, .unavailable:
+                if appAccess == .unavailable {
+                    Text("当前系统无法自动检查，请在系统设置中确认。").foregroundStyle(.secondary)
+                }
+                Text("打开「隐私与安全」→「App 管理」，开启 RouteLabMac 右侧的开关。这项权限允许更新或删除其他 Mac 应用，运行 Xcode 工具时系统可能要求授权。")
+                Text("列表中没有应用时，点「+」添加当前版本。若更新后开关已开但仍未就绪，请移除旧条目后重新添加当前应用，并按提示重启。")
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Link("打开 App 管理 ↗", destination: URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AppBundles")!)
+                        .buttonStyle(.borderedProminent)
+                    Button("在访达中显示应用") {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    }
+                }
+            }
+        }
     }
 
     private func section<Content: View>(_ icon: String, _ title: String, _ hint: String,

@@ -27,11 +27,22 @@ import MapKit
         Window("RouteLabMac", id: "main") {
             Workspace(session: lifecycle.session)
         }.defaultSize(width: 1180, height: 780)
-        Settings { Preferences() }
+        Settings { Preferences(session: lifecycle.session) }
     }
 }
 
 struct Preferences: View {
+    let session: Session
+
+    var body: some View {
+        TabView {
+            Tab("通用", systemImage: "gearshape") { GeneralPreferences() }
+            Tab("权限与配置", systemImage: "checklist") { SetupGuide(session: session) }
+        }.frame(width: 620, height: 560)
+    }
+}
+
+private struct GeneralPreferences: View {
     @AppStorage("team") private var team = ""
     @AppStorage("bundle") private var bundle = ""
     @AppStorage("project") private var project = ""
@@ -60,15 +71,15 @@ struct Preferences: View {
                     Button("恢复随包工程") { project = "" }.disabled(project.isEmpty)
                 }
             }
-        }.formStyle(.grouped).frame(width: 480, height: 410)
+        }.formStyle(.grouped)
     }
 }
 
 struct Workspace: View {
     let session: Session
-    @AppStorage("setupGuideVersion") private var setupGuideVersion = 0
-    private var setupCompleted: Bool { setupGuideVersion >= SetupGuide.version }
-    @State private var showSetup = false
+    // Both previous versions recorded completion under different keys.
+    @State private var showSetup = !UserDefaults.standard.bool(forKey: "setupCompleted")
+        && UserDefaults.standard.integer(forKey: "setupGuideVersion") == 0
     @AppStorage("offsetMap") private var offset = true
     @State private var camera: MapCameraPosition = .automatic
     @State private var query = ""
@@ -170,20 +181,16 @@ struct Workspace: View {
         .frame(minWidth: 920, minHeight: 650)
         .toolbar {
             Button("刷新设备", systemImage: "arrow.clockwise") { Task { await session.refresh() } }.disabled(session.refreshing)
-            Button("权限与配置", systemImage: "checklist") { showSetup = true }
-                .help("权限与配置")
             Button("控制台", systemImage: "terminal") { showLog.toggle() }
             SettingsLink { Label("设置", systemImage: "gearshape") }
         }
         .sheet(isPresented: $showSetup) {
-            SetupGuide(session: session, firstLaunch: !setupCompleted) {
-                setupGuideVersion = SetupGuide.version
-                showSetup = false
-            }
-            .interactiveDismissDisabled(!setupCompleted)
+            SetupGuide(session: session, finish: { showSetup = false })
+                .frame(width: 620, height: 620)
+                .onAppear { UserDefaults.standard.set(true, forKey: "setupCompleted") }
         }
-        .task(id: setupCompleted) {
-            guard setupCompleted else { showSetup = true; return }
+        .task(id: showSetup) {
+            guard !showSetup else { return }
             while !Task.isCancelled {
                 await session.refresh()
                 try? await Task.sleep(for: .seconds(6))
