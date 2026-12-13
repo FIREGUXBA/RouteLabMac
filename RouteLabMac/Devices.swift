@@ -1,30 +1,6 @@
 import Foundation
 import CoreLocation
 
-// Keep the two project landmarks usable even when online tiles time out.
-struct Landmark: Identifiable {
-    let id: String
-    let center: CLLocationCoordinate2D
-    let outline: [CLLocationCoordinate2D]
-
-    static let sites: [Landmark] = [
-        ("九里", "jiuli_stadium_wgs84_5km_30min_outer_lanes_xcode", 142),
-        ("江夏", "jiangxia_stadium_wgs84_5km_30min_xcode", 145)
-    ].compactMap { name, file, seconds in
-        guard let url = Bundle.main.url(forResource: file, withExtension: "gpx"),
-              let doc = try? XMLDocument(contentsOf: url), let root = doc.rootElement() else { return nil }
-        let points = root.elements(forName: "wpt").prefix(seconds).compactMap { node -> CLLocationCoordinate2D? in
-            guard let a = node.attribute(forName: "lat")?.stringValue.flatMap(Double.init),
-                  let b = node.attribute(forName: "lon")?.stringValue.flatMap(Double.init) else { return nil }
-            return .init(latitude: a, longitude: b)
-        }
-        guard let first = points.first else { return nil }
-        let lat = points.map(\.latitude), lon = points.map(\.longitude)
-        let center = CLLocationCoordinate2D(latitude: (lat.min()! + lat.max()!) / 2, longitude: (lon.min()! + lon.max()!) / 2)
-        return Landmark(id: name, center: center, outline: points + [first])
-    }
-}
-
 struct Issue: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }

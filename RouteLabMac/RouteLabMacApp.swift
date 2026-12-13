@@ -158,12 +158,6 @@ struct Workspace: View {
                             .overlay(Circle().stroke(.white, lineWidth: 2)).shadow(radius: 2)
                     }
                 }
-                ForEach(Landmark.sites) { site in
-                    MapPolyline(coordinates: site.outline.map(display)).stroke(.teal, lineWidth: 4)
-                    Annotation(site.id + " · GPX", coordinate: display(site.center)) {
-                        Image(systemName: "sportscourt.fill").foregroundStyle(.teal)
-                    }
-                }
                 if routeMode, let route {
                     MapPolyline(coordinates: route.points.map(display)).stroke(.blue, lineWidth: 5)
                     if let start = route.points.first, let end = route.points.last {
@@ -182,7 +176,6 @@ struct Workspace: View {
                 }
             }
             .onMapCameraChange { region = $0.region }
-            .onAppear { if let site = Landmark.sites.first { show(site) } }
             .onTapGesture { p in if !routeMode, let c = reader.convert(p, from: .local) { pick(c) } }
             .mapControls { MapZoomStepper(); MapCompass(); MapScaleView() }
             .overlay(alignment: .bottomTrailing) {
@@ -269,10 +262,6 @@ struct Workspace: View {
             }
             Button("关闭", role: .cancel) {}
         } message: { Text(mac.error ?? "") }
-    }
-
-    private func show(_ site: Landmark) {
-        camera = .region(.init(center: display(site.center), latitudinalMeters: 330, longitudinalMeters: 330))
     }
 
     private var inspector: some View {

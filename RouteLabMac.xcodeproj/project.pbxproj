@@ -8,15 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		A00000000000000000000000 /* ../RouteLab/RouteLab/MapCoordinates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000009 /* ../RouteLab/RouteLab/MapCoordinates.swift */; };
-		B10000000000000000000002 /* jiangxia_stadium_wgs84_5km_30min_xcode.gpx */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002; };
-		B10000000000000000000001 /* jiuli_stadium_wgs84_5km_30min_outer_lanes_xcode.gpx */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		111111111111111111111111 /* Mac.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Mac.xcconfig; sourceTree = SOURCE_ROOT; };
-		B20000000000000000000002 /* jiangxia_stadium_wgs84_5km_30min_xcode.gpx */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = ../RouteLab/RouteLab/jiangxia_stadium_wgs84_5km_30min_xcode.gpx; sourceTree = "<group>"; };
 		A00000000000000000000009 /* ../RouteLab/RouteLab/MapCoordinates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../RouteLab/RouteLab/MapCoordinates.swift; sourceTree = "<group>"; };
-		B20000000000000000000001 /* jiuli_stadium_wgs84_5km_30min_outer_lanes_xcode.gpx */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = ../RouteLab/RouteLab/jiuli_stadium_wgs84_5km_30min_outer_lanes_xcode.gpx; sourceTree = "<group>"; };
 		A0000000000000000000000A /* RouteLabMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = RouteLabMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -40,10 +36,8 @@
 		A00000000000000000000003 = {
 			isa = PBXGroup;
 			children = (
-				B20000000000000000000002 /* jiangxia_stadium_wgs84_5km_30min_xcode.gpx */,
 				A00000000000000000000008 /* RouteLabMac */,
 				A00000000000000000000009 /* ../RouteLab/RouteLab/MapCoordinates.swift */,
-				B20000000000000000000001 /* jiuli_stadium_wgs84_5km_30min_outer_lanes_xcode.gpx */,
 				A00000000000000000000004 /* Products */,
 				3E75214730CDAA2300FCBCC5 /* Recovered References */,
 			);
@@ -109,8 +103,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B10000000000000000000001 /* Jiuli GPX */,
-				B10000000000000000000002 /* Jiangxia GPX */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
