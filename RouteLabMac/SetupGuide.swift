@@ -24,7 +24,6 @@ private enum AppManagementAccess {
 private struct InfoButton: View {
     let title: String
     let details: String
-    var showTitle = false
     @State private var presented = false
 
     var body: some View {
@@ -33,7 +32,6 @@ private struct InfoButton: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "info.circle").frame(width: 18, height: 18)
-                if showTitle { Text(title) }
             }.contentShape(Rectangle())
         }
         .buttonStyle(.plain).foregroundStyle(Color.accentColor)
@@ -111,12 +109,6 @@ struct SetupGuide: View {
                         if let pairError { Text(pairError).foregroundStyle(.orange) }
                         if scanned || finish == nil { discoveryResult }
                     }
-                    HStack(spacing: 16) {
-                        InfoButton(title: "调试签名", details: "构建 iOS 应用前，在 Xcode 登录开发账号，并在「设置 → 通用」核对 Team ID 和 Bundle ID。签名时，系统可能询问是否允许 codesign 使用钥匙串中的签名私钥。", showTitle: true)
-                        InfoButton(title: "文件访问", details: "使用随包工程无需额外文件权限。选择桌面或文稿中的自定义工程时，如有提示，请允许访问工程所在文件夹。", showTitle: true)
-                        InfoButton(title: "手机定位", details: "要查看实测坐标，请在 iPhone 上允许 RouteLab 在使用 App 期间访问位置。仅发送模拟位置可跳过。", showTitle: true)
-                        Spacer()
-                    }.padding(.horizontal, 4)
                 }.padding(2)
             }
             if let finish {

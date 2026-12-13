@@ -11,7 +11,7 @@ struct Landmark: Identifiable {
         ("九里", "jiuli_stadium_wgs84_5km_30min_outer_lanes_xcode", 142),
         ("江夏", "jiangxia_stadium_wgs84_5km_30min_xcode", 145)
     ].compactMap { name, file, seconds in
-        guard let url = Bundle.main.url(forResource: file, withExtension: "gpx", subdirectory: "Probe/RouteLab"),
+        guard let url = Bundle.main.url(forResource: file, withExtension: "gpx"),
               let doc = try? XMLDocument(contentsOf: url), let root = doc.rootElement() else { return nil }
         let points = root.elements(forName: "wpt").prefix(seconds).compactMap { node -> CLLocationCoordinate2D? in
             guard let a = node.attribute(forName: "lat")?.stringValue.flatMap(Double.init),
@@ -71,24 +71,7 @@ struct Phone: Identifiable, Equatable {
     }
 }
 
-struct Fix {
-    let date: Date
-    let location: CLLocation
-    let simulated: Bool
-    init?(_ line: String) {
-        let parts = line.split(separator: " ")
-        guard parts.count == 5, parts[0] == "ROUTE_FIX", let time = Double(parts[1]), time.isFinite,
-              let lat = Double(parts[2]), let lon = Double(parts[3]),
-              CLLocationCoordinate2DIsValid(.init(latitude: lat, longitude: lon)),
-              let value = Bool(String(parts[4])) else { return nil }
-        date = Date(timeIntervalSince1970: time)
-        location = CLLocation(latitude: lat, longitude: lon)
-        simulated = value
-    }
-}
-
 extension CLLocationCoordinate2D {
-    var label: String { String(format: "%.6f, %.6f", latitude, longitude) }
     var gcj: Self { MapCoordinates.gcj02(fromWGS84: self) }
     var fromGCJ: Self {
         var result = self

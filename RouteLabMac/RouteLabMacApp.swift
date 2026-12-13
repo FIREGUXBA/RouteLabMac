@@ -43,9 +43,6 @@ struct Preferences: View {
 }
 
 private struct GeneralPreferences: View {
-    @AppStorage("team") private var team = ""
-    @AppStorage("bundle") private var bundle = ""
-    @AppStorage("project") private var project = ""
     @AppStorage("offsetMap") private var offset = true
     var body: some View {
         Form {
@@ -53,23 +50,6 @@ private struct GeneralPreferences: View {
                 Toggle("大陆地区地图使用 GCJ-02 偏移", isOn: $offset)
                 Text("适用于高德底图。若底图使用 WGS-84，请关闭。切换后请重新核对选点。")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("iPhone 调试签名") {
-                TextField("Team ID", text: $team, prompt: Text("沿用工程"))
-                TextField("Bundle ID", text: $bundle, prompt: Text("沿用工程"))
-                Text("在 Xcode 登录开发账号后填写团队 ID 和唯一应用标识。留空将使用工程配置。")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("RouteLab 源码") {
-                Text(project.isEmpty ? "使用随包附带的工程" : project).lineLimit(2).truncationMode(.middle)
-                HStack {
-                    Button("选择本地工程…") {
-                        let panel = NSOpenPanel()
-                        panel.canChooseFiles = true
-                        if panel.runModal() == .OK, let url = panel.url, url.lastPathComponent == "RouteLab.xcodeproj" { project = url.path }
-                    }
-                    Button("恢复随包工程") { project = "" }.disabled(project.isEmpty)
-                }
             }
         }.formStyle(.grouped)
     }
@@ -92,25 +72,12 @@ struct Workspace: View {
     @State private var gcj = false
     @State private var pairing = false
     @State private var showLog = true
-    @AppStorage("team") private var team = ""
-    @AppStorage("bundle") private var bundle = ""
-    @AppStorage("project") private var project = ""
 
     private var point: CLLocationCoordinate2D? {
         guard let a = Double(lat.trimmingCharacters(in: .whitespaces)), let b = Double(lon.trimmingCharacters(in: .whitespaces)) else { return nil }
         let input = CLLocationCoordinate2D(latitude: a, longitude: b)
         guard CLLocationCoordinate2DIsValid(input) else { return nil }
         return gcj ? input.fromGCJ : input
-    }
-    private var probe: Probe { Probe(team: team, bundle: bundle, project: project) }
-
-    private func confirmInstall(_ name: String) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = "在「\(name)」上安装 RouteLab？"
-        alert.informativeText = "此手机需要先安装 RouteLab。将使用本机 Xcode 构建并签名，安装成功后自动应用所选位置。无需打开手机上的 App。"
-        alert.addButton(withTitle: "安装并应用定位")
-        alert.addButton(withTitle: "取消")
-        return alert.runModal() == .alertFirstButtonReturn
     }
     private func display(_ value: CLLocationCoordinate2D) -> CLLocationCoordinate2D { offset ? value.gcj : value }
     private func fill(_ raw: CLLocationCoordinate2D) {
@@ -160,9 +127,6 @@ struct Workspace: View {
                                         Text(phone.status).foregroundStyle(.secondary)
                                     }.font(.callout)
                                 }
-                                if session.selected == phone.id, let fix = session.fix {
-                                    deviceReport(fix)
-                                }
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                                 .background(session.selected == phone.id ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
                         }.buttonStyle(.plain).disabled(session.busy || session.closing)
@@ -196,13 +160,6 @@ struct Workspace: View {
         .toolbar {
             Button("刷新设备", systemImage: "arrow.clockwise") { Task { await session.refresh() } }.disabled(session.refreshing)
             Button("控制台", systemImage: "terminal") { showLog.toggle() }
-            Menu("更多操作", systemImage: "ellipsis.circle") {
-                if session.debug == nil {
-                    Button("重新安装并启动 RouteLab 调试") { showLog = true; session.start(probe) }.disabled(!session.canSend)
-                } else {
-                    Button("停止调试") { session.debug?.cancel() }
-                }
-            }.help("更多操作")
             SettingsLink { Label("设置", systemImage: "gearshape") }
         }
         .sheet(isPresented: $showSetup) {
@@ -219,19 +176,6 @@ struct Workspace: View {
         }
     }
 
-    private func deviceReport(_ fix: Fix) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Divider()
-            Text("\(fix.simulated ? "模拟来源" : "设备回报") · \(fix.date.formatted(date: .omitted, time: .standard))")
-                .foregroundStyle(.secondary)
-            Text(fix.location.coordinate.label).lineLimit(1).minimumScaleFactor(0.78)
-                .accessibilityLabel("实测坐标 \(fix.location.coordinate.label)")
-            if let target = session.target {
-                Text(String(format: "偏差 %.1f m", target.distance(from: fix.location)))
-            }
-        }.font(.callout.monospacedDigit())
-    }
-
     private var map: some View {
         MapReader { reader in
             Map(position: $camera) {
@@ -243,7 +187,6 @@ struct Workspace: View {
                 }
                 if let point { Marker("选点", coordinate: display(point)).tint(.blue) }
                 if let target = session.target { Marker("已发送", coordinate: display(target.coordinate)).tint(.orange) }
-                if let fix = session.fix { Marker("实测", coordinate: display(fix.location.coordinate)).tint(.green) }
             }
             .onMapCameraChange { region = $0.region }
             .onAppear { if let site = Landmark.sites.first { show(site) } }
@@ -300,10 +243,10 @@ struct Workspace: View {
                 GridRow { Text("经度"); TextField("−180 … 180", text: $lon) }
             }.textFieldStyle(.roundedBorder).onSubmit { if let point { focus(display(point)) } }
             if point == nil { Text("点击地图或输入有效经纬度").foregroundStyle(.secondary) }
-            Button { if let point { Task { await session.apply(point, probe: probe, confirm: confirmInstall) } } } label: {
+            Button { if let point { Task { await session.locate(point) } } } label: {
                 Text("将手机定位到这里").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).controlSize(.large).disabled(point == nil || !session.canSend || session.needsClear)
-            Button { Task { await session.clear() } } label: {
+            Button { Task { await session.locate(nil) } } label: {
                 Text("恢复真实定位").frame(maxWidth: .infinity)
             }.controlSize(.large).disabled(!session.canSend)
             if session.needsClear { Text("上次操作状态未知。重连后请先清除定位。").foregroundStyle(.orange) }
@@ -315,12 +258,11 @@ struct Workspace: View {
         VStack(spacing: 4) {
             HStack {
                 Label("控制台", systemImage: "terminal")
-                if session.stage != "未运行" { Text(session.stage).foregroundStyle(.secondary) }
                 Spacer()
                 Button("清空") { session.logs.removeAll() }
             }.padding(.horizontal).padding(.top, 6)
             ScrollView {
-                Text(session.logs.isEmpty ? "等待设备或构建输出…" : session.logs.joined(separator: "\n"))
+                Text(session.logs.isEmpty ? "等待设备操作…" : session.logs.joined(separator: "\n"))
                     .font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
             }.defaultScrollAnchor(.bottom)
         }.padding(.bottom, 10).frame(height: 145)
