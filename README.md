@@ -14,7 +14,23 @@ open .build/Mac/Build/Products/Release/RouteLabMac.app
 
 把整个 `.app` 拷贝到其他 Mac。当前为本地临时签名，未做 Developer ID 公证。系统要求验证开发者时，可在目标 Mac 从源码构建。`embed.sh` 在构建时复制相邻的 iOS 工程，运行时会把内置副本展开到 `~/Library/Caches/com.routelab.mac/Build/Probe`。不要直接编辑缓存。开发时可在设置中选择其他 `RouteLab.xcodeproj`，要求包含 `RouteLab` Scheme 和同名产品。
 
-## 首次使用
+## 首次启动与权限
+
+每台 Mac 首次打开时会显示「权限与配置」。应用会检查 Xcode 版本、首次安装状态，以及 `devicectl` 是否支持设置和清除定位。点「查找设备」可手动扫描，点「进入主界面」后开始自动刷新。以后可从工具栏的清单按钮重新打开引导。未完成配置也能先看地图。
+
+| 使用场景 | 需要确认的事项 |
+| --- | --- |
+| Wi-Fi 连接 | 如 macOS 询问本地网络访问，请允许。曾拒绝时，前往「系统设置 → 隐私与安全 → 本地网络」，打开对应应用的开关，再查找设备。 |
+| USB 连接 | 部分 Mac 会询问是否允许配件连接，确认连接的是自己的 iPhone 后允许。 |
+| 安装调试应用 | 在 Xcode 登录开发账号。首次签名时，钥匙串可能询问是否允许 `codesign` 使用签名私钥。 |
+| 选择自定义工程 | 如果工程位于桌面、文稿等受保护目录，按提示允许访问该目录。使用内置工程无需额外授权。 |
+| 查看实测坐标 | 在 iPhone 上允许 RouteLab 在使用期间访问位置。Mac 无需开启定位服务。 |
+
+本工具无需辅助功能、屏幕录制、完全磁盘访问权限，也无需预先打开 Mac 的「开发者工具」隐私开关。iPhone 的「开发者模式」需在手机上单独开启。
+
+按 [Apple 本地网络隐私说明（TN3179）](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)，系统根据实际网络访问决定是否提示。设备列表显示 Xcode 报告的发现与连接状态，无法直接判断本地网络授权。没有弹窗时可以继续，未发现设备时还需检查配对和网络。
+
+## 连接与使用
 
 1. iOS 27 及以上可在同一 Wi-Fi 下点击「配对设备」，由 [Device Hub](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub) 的 `+ → Pair Nearby Device` 完成首次配对。在手机上确认信任、开启开发者模式。旧系统首次配对需要 USB。iOS 工程最低版本为 26.5，定位能力取决于设备和 Xcode。
 2. 从左侧选中手机。「已发现」表示可尝试连接。点击地图、搜索地点或输入纬度和经度。默认按大陆高德底图处理，支持切换手动输入坐标系。使用 WGS-84 底图时请在设置中关闭偏移。中国大陆边界附近的矩形范围近似可能有误差。九里、江夏快捷入口显示本地 GPX 参考线，仅用于选点。

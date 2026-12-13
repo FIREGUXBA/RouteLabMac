@@ -64,7 +64,7 @@ import Observation
         }
     }
 
-    func pair() async {
+    @discardableResult func pair() async -> String? {
         do {
             let path = try await Tools.run(["--find", "xcodebuild"])
             var url = URL(fileURLWithPath: String(decoding: path, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
@@ -72,7 +72,11 @@ import Observation
             if !NSWorkspace.shared.open(url.appendingPathComponent("Applications/DeviceHub.app")) {
                 throw Issue("请从 Xcode 的 Open Developer Tool 菜单打开 Device Hub。")
             }
-        } catch { log(error.localizedDescription) }
+            return nil
+        } catch {
+            log(error.localizedDescription)
+            return "无法打开 Device Hub，请在 Xcode 的 Open Developer Tool 菜单中打开。"
+        }
     }
 
     func locate(_ point: CLLocationCoordinate2D?) async {

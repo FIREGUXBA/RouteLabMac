@@ -66,6 +66,8 @@ struct Preferences: View {
 
 struct Workspace: View {
     let session: Session
+    @AppStorage("setupCompleted") private var setupCompleted = false
+    @State private var showSetup = false
     @AppStorage("offsetMap") private var offset = true
     @State private var camera: MapCameraPosition = .automatic
     @State private var query = ""
@@ -167,10 +169,20 @@ struct Workspace: View {
         .frame(minWidth: 920, minHeight: 650)
         .toolbar {
             Button("刷新设备", systemImage: "arrow.clockwise") { Task { await session.refresh() } }.disabled(session.refreshing)
+            Button("权限与配置", systemImage: "checklist") { showSetup = true }
+                .help("权限与配置")
             Button("控制台", systemImage: "terminal") { showLog.toggle() }
             SettingsLink { Label("设置", systemImage: "gearshape") }
         }
-        .task {
+        .sheet(isPresented: $showSetup) {
+            SetupGuide(session: session, firstLaunch: !setupCompleted) {
+                setupCompleted = true
+                showSetup = false
+            }
+            .interactiveDismissDisabled(!setupCompleted)
+        }
+        .task(id: setupCompleted) {
+            guard setupCompleted else { showSetup = true; return }
             while !Task.isCancelled {
                 await session.refresh()
                 try? await Task.sleep(for: .seconds(6))
