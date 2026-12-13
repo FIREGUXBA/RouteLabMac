@@ -59,6 +59,7 @@ struct Workspace: View {
     @State private var camera: MapCameraPosition = .automatic
     @State private var mac = MacLocation()
     @State private var search = PlaceSearch()
+    @State private var names = PlaceNames()
     @State private var region: MKCoordinateRegion?
     @State private var lat = ""
     @State private var lon = ""
@@ -466,25 +467,44 @@ struct Workspace: View {
             }
             LazyVStack(spacing: 8) {
                 ForEach(items) { item in
-                    HStack(spacing: 6) {
-                        Button { preview(item) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(item.name).lineLimit(1).truncationMode(.middle).font(.callout.weight(.medium))
-                                HStack(spacing: 4) {
-                                    Image(systemName: item.kmh == nil ? "mappin" : "point.topleft.down.to.point.bottomright.curvepath")
-                                    if let kmh = item.kmh { Text(String(format: "%.1f km/h", kmh)) }
-                                    Text(item.sent.formatted(.dateTime.month().day().hour().minute().second()))
-                                }.font(.caption).foregroundStyle(.secondary)
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(session.busy).help("在地图预览并填入定位设置")
-                        Button { session.history.toggle(item.id) } label: {
-                            Image(systemName: item.favorite ? "star.fill" : "star")
-                                .foregroundStyle(item.favorite ? Color.orange : .secondary).frame(width: 24, height: 28)
-                        }.buttonStyle(.plain).help(item.favorite ? "取消收藏" : "收藏定位")
-                    }.padding(9).background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                    historyRow(item)
                 }
             }
         }
+    }
+
+    private func historyRow(_ item: LocationEntry) -> some View {
+        let coordinate = item.samples[0].coordinate
+        let place = item.kmh == nil ? names.place(for: coordinate) : nil
+        return HStack(spacing: 10) {
+            Image(systemName: item.kmh == nil ? (place?.symbol ?? "mappin") : "point.topleft.down.to.point.bottomright.curvepath")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(item.kmh == nil ? Color.orange : Color.secondary.opacity(0.6), in: Circle())
+            Button { preview(item) } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(place?.name ?? item.name)
+                        .font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                    Text(String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(session.busy).help(historyHelp(item))
+            Button { session.history.toggle(item.id) } label: {
+                Image(systemName: item.favorite ? "star.fill" : "star")
+                    .foregroundStyle(item.favorite ? Color.orange : .secondary).frame(width: 24, height: 28)
+            }.buttonStyle(.plain).help(item.favorite ? "取消收藏" : "收藏定位")
+        }
+        .padding(9)
+        .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+        .task { names.resolve(coordinate) }
+    }
+
+    private func historyHelp(_ item: LocationEntry) -> String {
+        var parts = [item.sent.formatted(.dateTime.month().day().hour().minute().second())]
+        if let kmh = item.kmh { parts.append(String(format: "%.1f km/h", kmh)) }
+        parts.append("在地图预览并填入定位设置")
+        return parts.joined(separator: " · ")
     }
 
     private func preview(_ entry: LocationEntry) {
