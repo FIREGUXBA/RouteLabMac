@@ -1,5 +1,13 @@
 import SwiftUI
 
+enum PanelMotion {
+    static let layout = Animation.smooth(duration: 0.3)
+    static let change = Animation.smooth(duration: 0.2)
+    static let reveal = AnyTransition.opacity
+        .combined(with: .scale(scale: 0.98, anchor: .top))
+        .combined(with: .offset(y: -5))
+}
+
 /// 主要交互：实心强调色胶囊，白色图标与文字。
 /// 用于每个区域里用户最该点的那一个动作。
 struct PrimaryAction: ButtonStyle {

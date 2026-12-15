@@ -11,7 +11,20 @@ import Observation
     enum Command: String { case coordinate, route, clear }
     private(set) var pendingCommand: Command?
     var busy: Bool { pendingCommand != nil }
-    var status = ""
+    struct Notice: Identifiable {
+        enum Kind { case success, failure, progress }
+        let id = UUID()
+        let kind: Kind
+        let title: String
+        let detail: String
+
+        init(_ kind: Kind, _ title: String, detail: String = "") {
+            self.kind = kind
+            self.title = title
+            self.detail = detail
+        }
+    }
+    var notice: Notice?
     let history: LocationHistory
     var latest: LocationEntry? {
         guard let entry = history.entries.first(where: { $0.device == selected }), entry.restoredAt == nil else { return nil }
@@ -44,7 +57,11 @@ import Observation
             }
             let disconnected = previous?.state == "connected" && phone?.state == "disconnected"
             if (phone?.reachable != true || disconnected) && !busy {
-                if simulating { target = nil; activeRoute = nil; status = "设备断开，定位状态未知" }
+                if simulating {
+                    target = nil
+                    activeRoute = nil
+                    notice = Notice(.failure, "设备已断开，定位状态未知")
+                }
             }
         } catch {
             discoveryError = "设备刷新失败，请检查 Xcode 和 xcode-select。"
@@ -76,7 +93,7 @@ import Observation
         do {
             try route.configuration(kmh: kmh).write(to: url, options: .atomic)
             await simulate(.route, ["--route-file", url.path], track: (route, kmh))
-        } catch { status = error.localizedDescription }
+        } catch { notice = Notice(.failure, "无法准备轨迹", detail: error.localizedDescription) }
     }
 
     func restoreLocation() async {
@@ -88,7 +105,7 @@ import Observation
         pendingCommand = command
         defer { pendingCommand = nil }
         let args = ["devicectl", "device", "simulate", "location", command.rawValue, "--device", id, "-t", "15"] + options
-        status = command == .route ? "发送中…" : ""
+        notice = command == .route ? Notice(.progress, "正在发送轨迹…") : nil
         do {
             try await send(args)
             target = nil
@@ -102,9 +119,17 @@ import Observation
             } else if command == .clear {
                 history.markRestored(device: id)
             }
-            status = ""
+            switch command {
+            case .route: notice = Notice(.success, "已发送轨迹")
+            case .coordinate: notice = Notice(.success, "已发送模拟位置")
+            case .clear: notice = Notice(.success, "已恢复默认定位")
+            }
         } catch {
-            status = "命令失败，设备状态未知。\n\(error.localizedDescription.prefix(200))"
+            target = nil
+            activeRoute = nil
+            let detail = error.localizedDescription
+            let timeout = ["timeout", "timed out", "超时"].contains { detail.localizedCaseInsensitiveContains($0) }
+            notice = Notice(.failure, timeout ? "命令超时，设备状态未知" : "命令失败，设备状态未知", detail: detail)
         }
     }
 
@@ -113,6 +138,6 @@ import Observation
         selected = id
         target = nil
         activeRoute = nil
-        status = ""
+        notice = nil
     }
 }

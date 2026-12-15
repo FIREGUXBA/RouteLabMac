@@ -13,7 +13,7 @@ open build/Release/RouteLabMac.app
 
 脚本始终使用自身所在目录，生成 `build/Release/RouteLabMac.app`、`build/RouteLabMac.dmg` 和 `build/RouteLabMac.zip`，编译缓存保存在 `.build/Mac/`。在 Xcode 中直接构建时，应用也会输出到项目内的 `build/Debug/` 或 `build/Release/`。
 
-把整个 `.app` 拷贝到其他 Mac。默认使用临时签名，未做 Developer ID 公证。系统要求验证开发者时，可在目标 Mac 从源码构建。地图仅在导入 GPX 或选择历史轨迹后预览路线。
+把整个 `.app` 拷贝到其他 Mac。默认使用临时签名，未做 Developer ID 公证。系统要求验证开发者时，可在目标 Mac 从源码构建。
 
 临时签名会随构建内容变化，导致旧授权无法匹配新版本。已有 Apple Development 证书的开发机可在 `Signing.local.xcconfig` 中设置 `CODE_SIGN_IDENTITY = Apple Development` 和 `DEVELOPMENT_TEAM = 你的团队 ID`，保持本机签名身份稳定。该文件不提交到 Git。首次更换签名后，若「App 管理」开关已开但未显示就绪，请在系统设置中移除旧条目，再添加当前运行的应用并开启授权。
 
@@ -60,7 +60,7 @@ open build/Release/RouteLabMac.app
 
 1. iOS 27 及以上可在同一 Wi-Fi 下点击「配对设备」，由 [Device Hub](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub) 的 `+ → Pair Nearby Device` 完成首次配对。在手机上确认信任、开启开发者模式。旧系统首次配对需要 USB。定位能力取决于设备和 Xcode。
 2. 从左侧选中手机。「已发现」表示可尝试连接。点击地图、搜索地点或输入纬度和经度。在「设置 → 通用 → 地图」选择手动输入坐标系，默认 WGS-84，可切换为 GCJ-02。切换时会换算当前有效坐标并记住偏好。底图偏移单独配置，使用 WGS-84 底图时请关闭偏移。中国大陆边界附近的矩形范围近似可能有误差。
-3. 右侧选择「静态定位」或「轨迹定位」。静态模式选点后点「将手机定位到这里」。轨迹模式点「导入 GPX 文件」，预览后设置速度，点「开始轨迹定位」。切换标签或导入文件只改变预览。Mac 直接发送模拟定位命令，无需安装或启动手机应用。手机实测位置不会回传。
+3. 右侧选择「静态定位」或「轨迹定位」。静态模式选点后点「将手机定位到这里」。轨迹模式可在地图上连续选点，也可以点「导入 GPX…」。预览路线并设置速度后，点「开始模拟」才会修改手机定位。Mac 直接发送模拟定位命令，无需安装或启动手机应用。手机实测位置不会回传。
 4. 两种模式均可点击「恢复到默认定位」，停止模拟并让所选 iPhone 使用自身定位服务。成功后地图移除橙色手机标记，历史与收藏会保留。切换设备或退出应用不会自动恢复定位。
 
 ## 模拟位置与历史
@@ -69,9 +69,15 @@ open build/Release/RouteLabMac.app
 
 每次成功发送都会在右侧增加一条记录。标题显示该位置最近的地名（逆地理编码，单点记录才有；轨迹记录显示轨迹名），下方小字是实际发送的 WGS-84 坐标，右侧星标收藏或取消收藏，点记录可预览并重新填入坐标或轨迹和速度，确认发送后才会修改手机定位。发送时间和速度见悬停提示。记录按设备区分，包含坐标、轨迹点、速度、时间和收藏状态，保存在本机 `~/Library/Application Support/com.routelab.mac/locations.plist`；地名缓存保存在同目录的 `placenames.json`，查询时会先把坐标换算成 GCJ-02，因为 Apple 地图在中国大陆使用偏移坐标。
 
-## GPX 轨迹
+## 规划与导入轨迹
+
+在「轨迹定位」下依次点击地图选择起点和终点。每多点一次，原终点变为途经点。Apple 地图会联网按顺序规划步行路线。点列表中的地点可定位到该点，点右侧的移除按钮可删除该点并重新连接路线。如果某段规划失败，点「重试」或重新选点。
+
+选点后，地图顶部提示条右侧会出现撤销和清空按钮。提示收起后按钮仍可用，清空后点撤销可恢复整条路线。导入文件后点「撤销导入，返回地图选点」，即可恢复原来的地图视野和规划草稿。查看历史轨迹时点「返回地图选点」也可继续规划。
 
 导入本机 WGS-84 GPX，按 `trkpt`、`rtept`、`wpt` 的优先顺序读取。多段轨迹可单独选择，点击里程可重新查看全程。使用 Xcode 的 `route` 命令按设定速度匀速播放，每秒更新一次，忽略文件中的时间戳。预计用时由距离和速度计算。更换轨迹或调整速度后需重新发送。
+
+地图规划、GPX 导入和历史轨迹同时显示时速与配速。点「慢一点」或「快一点」每次调整 0.1 km/h，按住可连续调整。也可直接输入时速（km/h）或每公里用时（如 `5:30` 表示每公里 5 分 30 秒），另一项和预计用时会同步更新。
 
 ## 本地检查
 
@@ -82,4 +88,7 @@ mkdir -p .build
 swiftc Shared/MapCoordinates.swift RouteLabMac/{Devices,GPX,LocationHistory,Session,Tools}.swift \
   scripts/check_mac_session.swift -o .build/check_mac_session
 .build/check_mac_session
+swiftc Shared/MapCoordinates.swift RouteLabMac/{Devices,GPX,RoutePlanner,RouteRate}.swift \
+  scripts/check_route_planner.swift -o .build/check_route_planner
+.build/check_route_planner
 ```

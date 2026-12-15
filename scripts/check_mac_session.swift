@@ -46,10 +46,10 @@ import CoreLocation
         retry.phones = phones
         retry.selected = "A"
         await retry.restoreLocation()
-        precondition(retry.canSend && retry.status.contains("超时"))
+        precondition(retry.canSend && retry.notice?.title.contains("超时") == true)
         stall = false
         await retry.restoreLocation()
-        precondition(retry.canSend && retry.status.isEmpty)
+        precondition(retry.canSend && retry.notice?.kind == .success)
         await session.locate(point)
         precondition(session.target != nil && calls == ["coordinate"])
         session.switchTo("B")
@@ -58,11 +58,11 @@ import CoreLocation
         session.switchTo("A")
         failure = true
         await session.locate(point)
-        precondition(session.canSend && !session.status.isEmpty)
+        precondition(session.canSend && session.notice?.kind == .failure)
         precondition(session.history.entries.count == 1 && session.latest?.position(at: Date()).latitude == point.latitude)
         failure = false
         await session.locate(point)
-        precondition(session.target != nil && session.status.isEmpty && calls == Array(repeating: "coordinate", count: 3))
+        precondition(session.target != nil && session.notice?.kind == .success && calls == Array(repeating: "coordinate", count: 3))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".gpx")
         defer { try? FileManager.default.removeItem(at: url) }
         let pair = #"<trkpt lat="30" lon="104"/><trkpt lat="30.001" lon="104"/>"#
@@ -79,12 +79,17 @@ import CoreLocation
         let restored = LocationHistory(url: storage)
         precondition(restored.entries.count == 3 && restored.entries.first?.favorite == true && restored.entries.first?.samples.count == 2)
         precondition(session.activeRoute == route.id && !FileManager.default.fileExists(atPath: routeFile!.path))
+        precondition(session.notice?.title == "已发送轨迹")
+        failure = true
+        await session.restoreLocation()
+        precondition(session.activeRoute == nil && session.notice?.kind == .failure && session.notice?.detail == "Lost connection")
+        precondition(session.latest?.id == entry.id)
         session.switchTo("B")
-        precondition(session.activeRoute == nil && calls.count == 4 && calls.last == "route")
+        precondition(session.notice == nil && calls.count == 5 && calls.last == "clear")
         session.switchTo("A")
         failure = true
         await session.restoreLocation()
-        precondition(session.latest?.id == entry.id && !session.status.isEmpty)
+        precondition(session.latest?.id == entry.id && session.notice?.kind == .failure)
         failure = false
         await session.restoreLocation()
         precondition(session.latest == nil && calls.last == "clear")

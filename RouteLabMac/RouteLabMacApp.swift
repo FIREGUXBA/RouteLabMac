@@ -72,8 +72,9 @@ struct Workspace: View {
     @AppStorage("inputGCJ02") private var gcj = false
     @State private var pairing = false
     @State private var routeMode = false
-    @State private var routes: [GPXRoute] = []
-    @State private var segment = 0
+    @State private var planner = RoutePlanner()
+    @State private var routePreview = RoutePreview()
+    private var drawing: Bool { routePreview.source == nil }
     @State private var speed = 10.0
     @State private var simulationTime = Date()
     @State private var favoritesOnly = false
@@ -81,9 +82,14 @@ struct Workspace: View {
     @AppStorage("panelWidth") private var panelWidth: Double = 290
     @GestureState private var panelDragWidth: Double?
     @State private var panelHover = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var historySelection
     @State private var showDeviceDetail = false
     @State private var clearTarget: HistoryClearTarget?
-    private var route: GPXRoute? { routes.indices.contains(segment) ? routes[segment] : nil }
+    private var route: GPXRoute? {
+        if drawing { return planner.route }
+        return routePreview.selected
+    }
 
     private var point: CLLocationCoordinate2D? {
         guard let a = Double(lat.trimmingCharacters(in: .whitespaces)), let b = Double(lon.trimmingCharacters(in: .whitespaces)) else { return nil }
@@ -185,7 +191,18 @@ struct Workspace: View {
                             .overlay(Circle().stroke(.white, lineWidth: 2)).shadow(radius: 2)
                     }
                 }
-                if routeMode, let route {
+                if routeMode && drawing {
+                    ForEach(Array(planner.preview.enumerated()), id: \.offset) { _, path in
+                        MapPolyline(coordinates: path.map(display)).stroke(.blue, lineWidth: 5)
+                    }
+                    ForEach(Array(planner.stops.enumerated()), id: \.element.id) { index, stop in
+                        let last = index == planner.stops.count - 1
+                        Marker(index == 0 ? "起点" : last ? "终点" : "途经点 \(index)",
+                               systemImage: index == 0 ? "figure.walk" : last ? "flag.fill" : "mappin",
+                               coordinate: display(stop.point))
+                            .tint(index == 0 ? Color.green : last ? Color.red : Color.blue)
+                    }
+                } else if routeMode, let route {
                     MapPolyline(coordinates: route.points.map(display)).stroke(.blue, lineWidth: 5)
                     if let start = route.points.first, let end = route.points.last {
                         Marker("起点", coordinate: display(start)).tint(.green)
@@ -204,17 +221,32 @@ struct Workspace: View {
             }
             .onMapCameraChange { region = $0.region }
             .onTapGesture { p in
-                guard !routeMode, let c = reader.convert(p, from: .local) else { return }
+                guard let c = reader.convert(p, from: .local) else { return }
+                if routeMode {
+                    guard drawing, !session.busy else { return }
+                    planner.add(offset ? c.fromGCJ : c, offset: offset)
+                    search.dismiss()
+                    return
+                }
                 mapPickCount += 1
                 pick(c)
             }
             .mapControls { MapScaleView() }
             .ignoresSafeArea(.container, edges: .top)
             .overlay {
-                if !routeMode && !showSetup {
+                if !routeMode && !showSetup && session.notice == nil {
                     MapPickHint().id(mapPickCount)
                         .opacity(pairing || clearTarget != nil || session.busy || !search.results.isEmpty || !search.status.isEmpty ? 0 : 1)
                 }
+            }
+            .overlay(alignment: .top) {
+                if !showSetup && !pairing && clearTarget == nil && search.results.isEmpty && search.status.isEmpty {
+                    MapFeedbackBar(session: session, planner: planner, drawing: routeMode && drawing)
+                        .padding(.top, 66).padding(.horizontal, 12).padding(.trailing, panelDelta)
+                }
+            }
+            .onChange(of: session.history.error, initial: true) { _, error in
+                if let error { session.notice = .init(.failure, error) }
             }
             .overlay(alignment: .bottomTrailing) {
                 HStack(alignment: .bottom, spacing: 8) {
@@ -274,7 +306,7 @@ struct Workspace: View {
             }
         }
         .padding(.horizontal, 13)
-        .frame(maxWidth: 330, minHeight: 36, maxHeight: 36)
+        .frame(maxWidth: 330).frame(height: MapFeedbackBar.height)
         .animatedGlass(in: .capsule, interactive: true)
         .overlay(alignment: .topLeading) {
             if !search.status.isEmpty || !search.results.isEmpty {
@@ -322,7 +354,7 @@ struct Workspace: View {
                 ForEach(results) { result in
                     Button {
                         search.choose(result) { position in
-                            pick(position)
+                            if !routeMode { pick(position) } else { search.dismiss() }
                             focus(position)
                         }
                     } label: {
@@ -395,13 +427,13 @@ struct Workspace: View {
     }
 
     private var inspector: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 ModeCard(title: "静态定位", systemImage: "mappin.and.ellipse", isSelected: !routeMode) {
-                    withAnimation(.snappy) { routeMode = false }
+                    routeMode = false
                 }
                 ModeCard(title: "轨迹定位", systemImage: "point.topleft.down.to.point.bottomright.curvepath", isSelected: routeMode) {
-                    withAnimation(.snappy) { routeMode = true }
+                    routeMode = true
                 }
             }
             .disabled(session.busy)
@@ -409,18 +441,25 @@ struct Workspace: View {
             .onChange(of: routeMode) { _, enabled in
                 if enabled { fitRoute() } else if let point { focus(display(point)) }
             }
-            if routeMode {
-                RouteControls(session: session, routes: $routes, segment: $segment, speed: $speed, fit: fitRoute)
-                    .onChange(of: route?.id) { fitRoute() }
-            } else { staticControls }
+            .onChange(of: offset) { _, value in planner.changeOffset(value) }
+            ZStack(alignment: .topLeading) {
+                if routeMode {
+                    RouteControls(session: session, planner: planner, names: names, preview: $routePreview,
+                                  speed: $speed, showFile: { routePreview.show($0, from: .file, region: region) },
+                                  resumeDrawing: resumeDrawing, fit: fitRoute,
+                                  focus: { focus(display($0)) })
+                        .onChange(of: route?.id) { if !drawing { fitRoute() } }
+                        .transition(PanelMotion.reveal)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) { staticControls }
+                        .transition(PanelMotion.reveal)
+                }
+            }
+            .padding(.vertical, 4).clipped().padding(.vertical, -4)
             Button { Task { await session.restoreLocation() } } label: {
                 locationActionLabel("恢复到默认定位", icon: "arrow.uturn.backward", command: .clear)
             }.buttonStyle(SecondaryAction()).disabled(!session.canSend)
                 .help("停止模拟定位，让所选 iPhone 使用自身定位服务")
-            if session.activeRoute != nil {
-                Label("已发送轨迹", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            }
-            if !session.status.isEmpty { Text(session.status).font(.callout) }
         }.textSelection(.enabled)
     }
 
@@ -431,15 +470,17 @@ struct Workspace: View {
 
     private var sidePanel: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // 模式栏和表单按内容高度排版，只有途经点和历史列表参与滚动。
             inspector
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 4)
             ZStack(alignment: .top) {
                 ScrollView {
                     historyEntries
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
-                        .padding(.top, 76)
+                        .padding(.top, 56)
                         .padding(.bottom, 16)
                         .overlay(OverlayScrollers())
                 }
@@ -451,13 +492,25 @@ struct Workspace: View {
                             .init(color: .clear, location: 0.55),
                             .init(color: .black, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 76)
+                            .frame(height: 56)
                         Rectangle().fill(.black)
                     }
                 )
                 historyHeader
                     .padding(.horizontal, 16).padding(.top, 6)
             }
+            .frame(minHeight: 200)
+            .layoutPriority(-1)
+        }
+        .animation(PanelMotion.layout, value: routeMode)
+        .animation(PanelMotion.layout, value: routePreview.selected?.id)
+        .animation(PanelMotion.layout, value: planner.stops.map(\.id))
+        .animation(PanelMotion.layout, value: planner.route?.id)
+        .animation(PanelMotion.layout, value: favoritesOnly)
+        .animation(PanelMotion.change, value: session.pendingCommand)
+        .animation(PanelMotion.change, value: session.canSend)
+        .transaction { transaction in
+            if reduceMotion || panelDragWidth != nil { transaction.disablesAnimations = true; transaction.animation = nil }
         }
         .frame(width: panelDragWidth ?? panelWidth)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -471,6 +524,7 @@ struct Workspace: View {
                     Capsule()
                         .fill(Color.secondary.opacity(panelHover ? 0.5 : 0.16))
                         .frame(width: 3, height: 40)
+                        .animation(reduceMotion ? nil : PanelMotion.change, value: panelHover)
                         .padding(.leading, 4)
                 }
                 .onHover { panelHover = $0 }
@@ -502,16 +556,15 @@ struct Workspace: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
                 historyToggle("clock.arrow.circlepath", "定位历史", isOn: !favoritesOnly) {
-                    withAnimation(.snappy) { favoritesOnly = false }
+                    favoritesOnly = false
                 }
                 historyToggle("star", "收藏", isOn: favoritesOnly) {
-                    withAnimation(.snappy) { favoritesOnly = true }
+                    favoritesOnly = true
                 }
             }
             .padding(4)
             .background(Color.secondary.opacity(0.16), in: Capsule())
             .frame(maxWidth: .infinity)
-            if let error = session.history.error { Text(error).foregroundStyle(.orange) }
         }
     }
 
@@ -521,7 +574,11 @@ struct Workspace: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(isOn ? Color.black.opacity(0.85) : Color.secondary)
                 .frame(width: 32, height: 32)
-                .background(isOn ? Color.white : Color.clear, in: Circle())
+                .background {
+                    if isOn {
+                        Circle().fill(.white).matchedGeometryEffect(id: "selection", in: historySelection)
+                    }
+                }
                 .shadow(color: .black.opacity(isOn ? 0.14 : 0), radius: 2, y: 1)
                 .contentShape(Circle())
         }
@@ -539,24 +596,26 @@ struct Workspace: View {
             if items.isEmpty {
                 Text(favoritesOnly ? "点击记录旁的星标收藏" : "成功发送后，定位记录会显示在这里")
                     .font(.callout).foregroundStyle(.secondary)
+                    .contentTransition(.opacity).transition(PanelMotion.reveal)
             }
             if !today.isEmpty {
-                historyGroupHeader("今天", entries: today)
+                historyGroupHeader("今天", entries: today).transition(PanelMotion.reveal)
                 LazyVStack(spacing: 8) {
                     ForEach(today) { item in
-                        historyRow(item)
+                        historyRow(item).transition(PanelMotion.reveal)
                     }
-                }
+                }.transition(PanelMotion.reveal)
             }
             if !earlier.isEmpty {
-                historyGroupHeader("更早", entries: earlier)
+                historyGroupHeader("更早", entries: earlier).transition(PanelMotion.reveal)
                 LazyVStack(spacing: 8) {
                     ForEach(earlier) { item in
-                        historyRow(item)
+                        historyRow(item).transition(PanelMotion.reveal)
                     }
-                }
+                }.transition(PanelMotion.reveal)
             }
         }
+        .animation(PanelMotion.layout, value: items.map(\.id))
         .alert("清除定位记录", isPresented: Binding(get: { clearTarget != nil }, set: { if !$0 { clearTarget = nil } })) {
             Button("清除", role: .destructive) {
                 if let target = clearTarget { session.history.remove(target.ids) }
@@ -588,6 +647,7 @@ struct Workspace: View {
         let place = item.kmh == nil ? names.place(for: coordinate) : nil
         return HStack(spacing: 10) {
             Image(systemName: item.kmh == nil ? (place?.symbol ?? "mappin") : "point.topleft.down.to.point.bottomright.curvepath")
+                .contentTransition(.symbolEffect(.replace))
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 30)
@@ -595,6 +655,7 @@ struct Workspace: View {
             Button { preview(item) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(place?.name ?? item.name)
+                        .contentTransition(.opacity)
                         .font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     Text(String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -602,12 +663,15 @@ struct Workspace: View {
             }.buttonStyle(.plain).disabled(session.busy).help(historyHelp(item))
             Button { session.history.toggle(item.id) } label: {
                 Image(systemName: item.favorite ? "star.fill" : "star")
+                    .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(item.favorite ? Color.orange : .secondary).frame(width: 24, height: 28)
             }.buttonStyle(.plain).help(item.favorite ? "取消收藏" : "收藏定位")
         }
         .padding(9)
         .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
         .task { names.resolve(coordinate) }
+        .animation(PanelMotion.change, value: place?.name)
+        .animation(PanelMotion.change, value: item.favorite)
     }
 
     private func historyHelp(_ item: LocationEntry) -> String {
@@ -619,8 +683,8 @@ struct Workspace: View {
 
     private func preview(_ entry: LocationEntry) {
         if let kmh = entry.kmh, let last = entry.samples.last {
-            routes = [GPXRoute(name: entry.name, points: entry.samples.map(\.coordinate), meters: last.meters)]
-            segment = 0
+            let saved = GPXRoute(name: entry.name, points: entry.samples.map(\.coordinate), meters: last.meters)
+            routePreview.show([saved], from: .history, region: region)
             speed = kmh
             routeMode = true
             fitRoute()
@@ -628,6 +692,16 @@ struct Workspace: View {
             routeMode = false
             fill(point)
             focus(display(point))
+        }
+    }
+
+    private func resumeDrawing() {
+        if let previous = routePreview.dismiss() {
+            camera = .region(previous)
+        } else if planner.route != nil {
+            fitRoute()
+        } else if let start = planner.stops.first {
+            focus(display(start.point))
         }
     }
 
@@ -646,7 +720,7 @@ struct Workspace: View {
             .opacity(loading ? 0 : 1)
             .frame(maxWidth: .infinity)
             .overlay {
-                if loading { ProgressView().controlSize(.small) }
+                if loading { ProgressView().controlSize(.small).transition(.opacity.combined(with: .scale)) }
             }
             .accessibilityLabel(title)
             .accessibilityValue(loading ? "正在执行" : "")
@@ -672,24 +746,13 @@ private struct ModeCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.secondary.opacity(0.10))
-                    Image(systemName: systemImage)
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 62)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(isSelected ? Color.accentColor : Color.secondary.opacity(0.25),
-                                      lineWidth: isSelected ? 2.5 : 1)
-                )
-                Text(title)
-                    .font(isSelected ? .callout.weight(.semibold) : .callout)
-            }
+            Label(title, systemImage: systemImage)
+                .font(.callout.weight(isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .background(isSelected ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
