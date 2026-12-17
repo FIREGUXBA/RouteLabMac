@@ -2,10 +2,18 @@ import Foundation
 import CoreLocation
 
 struct GPXRoute: Identifiable {
+    enum Timing: Codable, Equatable {
+        case recorded([TimeInterval])
+        case missing
+        case invalid
+    }
+
     let id = UUID()
     let name: String
     let points: [CLLocationCoordinate2D]
     let meters: Double
+    // 地图规划的路线没有 GPX 时间来源。
+    var timing: Timing? = nil
 
     static func load(_ url: URL) throws -> [GPXRoute] {
         let reader = GPXReader()
@@ -15,50 +23,101 @@ struct GPXRoute: Identifiable {
         parser.shouldResolveExternalEntities = false
         guard parser.parse(), reader.path.isEmpty else { throw Issue("GPX 格式或坐标无效，请检查文件。") }
         let segments = !reader.tracks.isEmpty ? reader.tracks : !reader.routes.isEmpty ? reader.routes : [reader.waypoints]
-        let result = segments.compactMap { points -> GPXRoute? in
-            guard points.count > 1 else { return nil }
-            let locations = points.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
-            let meters = zip(locations, locations.dropFirst()).reduce(0.0) { $0 + $1.0.distance(from: $1.1) }
-            guard meters > 0 else { return nil }
-            return GPXRoute(name: url.lastPathComponent, points: points, meters: meters)
+        if reader.tracks.isEmpty, reader.routes.isEmpty, reader.waypoints.count == 1 {
+            return [GPXRoute(name: url.lastPathComponent, points: reader.waypoints.points, meters: 0, timing: .missing)]
         }
-        guard !result.isEmpty else { throw Issue("需要至少两个不同的有效轨迹点。") }
+        let result = segments.compactMap { segment -> GPXRoute? in
+            let points = segment.points
+            guard points.count > 1 else { return nil }
+            let meters = Self.distances(points).last ?? 0
+            guard meters.isFinite, meters > 0 else { return nil }
+            return GPXRoute(name: url.lastPathComponent, points: points, meters: meters, timing: segment.timing)
+        }
+        guard !result.isEmpty else { throw Issue("需要单个定位点或至少两个不同的有效轨迹点。") }
         return result
     }
 
-    func configuration(kmh: Double) throws -> Data {
-        guard kmh.isFinite, kmh > 0 else { throw Issue("速度必须大于零") }
-        return try JSONSerialization.data(withJSONObject: [
-            "mode": "interval", "interval": 1, "speed": kmh / 3.6,
-            "waypoints": points.map { ["latitude": $0.latitude, "longitude": $0.longitude] }
-        ])
+    static func distances(_ points: [CLLocationCoordinate2D]) -> [Double] {
+        var previous: CLLocation?
+        var meters = 0.0
+        return points.map { point in
+            let location = CLLocation(latitude: point.latitude, longitude: point.longitude)
+            if let previous { meters += location.distance(from: previous) }
+            previous = location
+            return meters
+        }
+    }
+}
+
+private struct GPXSegment {
+    var points: [CLLocationCoordinate2D] = []
+    var dates: [Date?] = []
+    var hasTime = false
+    var count: Int { points.count }
+
+    var timing: GPXRoute.Timing {
+        guard hasTime else { return .missing }
+        guard let origin = dates.first ?? nil else { return .invalid }
+        var offsets: [TimeInterval] = []
+        for date in dates {
+            guard let date else { return .invalid }
+            let offset = date.timeIntervalSince(origin)
+            guard offset.isFinite, offset > (offsets.last ?? -1) else { return .invalid }
+            offsets.append(offset)
+        }
+        return .recorded(offsets)
     }
 }
 
 private final class GPXReader: NSObject, XMLParserDelegate {
     var path: [String] = []
-    var tracks: [[CLLocationCoordinate2D]] = []
-    var routes: [[CLLocationCoordinate2D]] = []
-    var waypoints: [CLLocationCoordinate2D] = []
+    var tracks: [GPXSegment] = []
+    var routes: [GPXSegment] = []
+    var waypoints = GPXSegment()
+    private var timeText: String?
+    private let seconds = Date.ISO8601FormatStyle()
+    private let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
-                qualifiedName: String?, attributes attrs: [String: String]) {
-        path.append(elementName)
+    private func updateSegment(_ update: (inout GPXSegment) -> Void) {
         switch path {
-        case ["gpx", "trk", "trkseg"]: tracks.append([])
-        case ["gpx", "rte"]: routes.append([])
-        case ["gpx", "trk", "trkseg", "trkpt"], ["gpx", "rte", "rtept"], ["gpx", "wpt"]:
-            guard let lat = attrs["lat"].flatMap(Double.init), let lon = attrs["lon"].flatMap(Double.init),
-                  CLLocationCoordinate2DIsValid(.init(latitude: lat, longitude: lon)) else { parser.abortParsing(); return }
-            let point = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-            if elementName == "trkpt" { tracks[tracks.count - 1].append(point) }
-            else if elementName == "rtept" { routes[routes.count - 1].append(point) }
-            else { waypoints.append(point) }
+        case ["gpx", "trk", "trkseg", "trkpt"]: update(&tracks[tracks.count - 1])
+        case ["gpx", "rte", "rtept"]: update(&routes[routes.count - 1])
+        case ["gpx", "wpt"]: update(&waypoints)
         default: break
         }
     }
 
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                qualifiedName: String?, attributes attrs: [String: String]) {
+        if elementName == "time" { updateSegment { _ in timeText = "" } }
+        path.append(elementName)
+        switch path {
+        case ["gpx", "trk", "trkseg"]: tracks.append(GPXSegment())
+        case ["gpx", "rte"]: routes.append(GPXSegment())
+        default:
+            updateSegment { segment in
+                guard let lat = attrs["lat"].flatMap(Double.init), let lon = attrs["lon"].flatMap(Double.init),
+                      lat.isFinite, lon.isFinite, CLLocationCoordinate2DIsValid(.init(latitude: lat, longitude: lon))
+                else { parser.abortParsing(); return }
+                segment.points.append(.init(latitude: lat, longitude: lon))
+                segment.dates.append(nil)
+            }
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        timeText?.append(string)
+    }
+
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
         path.removeLast()
+        if elementName == "time", let text = timeText?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            timeText = nil
+            let date = (try? seconds.parse(text)) ?? (try? fractional.parse(text))
+            updateSegment { segment in
+                segment.hasTime = true
+                segment.dates[segment.count - 1] = date
+            }
+        }
     }
 }

@@ -75,7 +75,7 @@ struct Workspace: View {
     @State private var planner = RoutePlanner()
     @State private var routePreview = RoutePreview()
     private var drawing: Bool { routePreview.source == nil }
-    @State private var speed = 10.0
+    @State private var playback = RoutePlayback()
     @State private var simulationTime = Date()
     @State private var favoritesOnly = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -445,14 +445,14 @@ struct Workspace: View {
             ZStack(alignment: .topLeading) {
                 if routeMode {
                     RouteControls(session: session, planner: planner, names: names, preview: $routePreview,
-                                  speed: $speed, showFile: { routePreview.show($0, from: .file, region: region) },
+                                  settings: $playback, showFile: showFile,
                                   resumeDrawing: resumeDrawing, fit: fitRoute,
                                   focus: { focus(display($0)) })
                         .onChange(of: route?.id) { if !drawing { fitRoute() } }
-                        .transition(PanelMotion.reveal)
+                        .transition(PanelMotion.formReveal)
                 } else {
                     VStack(alignment: .leading, spacing: 8) { staticControls }
-                        .transition(PanelMotion.reveal)
+                        .transition(PanelMotion.formReveal)
                 }
             }
             .padding(.vertical, 4).clipped().padding(.vertical, -4)
@@ -499,11 +499,12 @@ struct Workspace: View {
                 historyHeader
                     .padding(.horizontal, 16).padding(.top, 6)
             }
-            .frame(minHeight: 200)
+            .frame(minHeight: routeMode && !drawing ? 110 : 200)
             .layoutPriority(-1)
         }
         .animation(PanelMotion.layout, value: routeMode)
         .animation(PanelMotion.layout, value: routePreview.selected?.id)
+        .animation(PanelMotion.layout, value: playback.mode)
         .animation(PanelMotion.layout, value: planner.stops.map(\.id))
         .animation(PanelMotion.layout, value: planner.route?.id)
         .animation(PanelMotion.layout, value: favoritesOnly)
@@ -677,15 +678,30 @@ struct Workspace: View {
     private func historyHelp(_ item: LocationEntry) -> String {
         var parts = [item.sent.formatted(.dateTime.month().day().hour().minute().second())]
         if let kmh = item.kmh { parts.append(String(format: "%.1f km/h", kmh)) }
+        if item.settings.mode == .original {
+            parts.append(String(format: "原始节奏 %.1f×", item.settings.multiplier))
+        }
         parts.append("在地图预览并填入定位设置")
         return parts.joined(separator: " · ")
     }
 
+    private func showFile(_ routes: [GPXRoute]) {
+        playback = RoutePlayback(kmh: playback.kmh)
+        if routes.count == 1, let route = routes.first, route.points.count == 1, let point = route.points.first {
+            _ = routePreview.dismiss()
+            routeMode = false
+            fill(point)
+            focus(display(point))
+            search.dismiss()
+            return
+        }
+        routePreview.show(routes, from: .file, region: region)
+    }
+
     private func preview(_ entry: LocationEntry) {
-        if let kmh = entry.kmh, let last = entry.samples.last {
-            let saved = GPXRoute(name: entry.name, points: entry.samples.map(\.coordinate), meters: last.meters)
+        if let saved = entry.savedRoute {
             routePreview.show([saved], from: .history, region: region)
-            speed = kmh
+            playback = entry.settings
             routeMode = true
             fitRoute()
         } else if let point = entry.samples.first?.coordinate {
@@ -696,6 +712,7 @@ struct Workspace: View {
     }
 
     private func resumeDrawing() {
+        playback.mode = .constant
         if let previous = routePreview.dismiss() {
             camera = .region(previous)
         } else if planner.route != nil {

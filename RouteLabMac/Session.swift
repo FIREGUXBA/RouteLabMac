@@ -87,20 +87,35 @@ import Observation
         await simulate(.coordinate, ["--latitude", String(point.latitude), "--longitude", String(point.longitude)], point: point)
     }
 
-    func play(_ route: GPXRoute, kmh: Double) async {
+    func play(_ route: GPXRoute, playback: RoutePlayback) async {
+        guard let device = selected, canSend else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
+        pendingCommand = .route
+        notice = Notice(.progress, "正在准备轨迹…")
         do {
-            try route.configuration(kmh: kmh).write(to: url, options: .atomic)
-            await simulate(.route, ["--route-file", url.path], track: (route, kmh))
-        } catch { notice = Notice(.failure, "无法准备轨迹", detail: error.localizedDescription) }
+            try await Task.detached {
+                let plan = try PlaybackPlan(route: route, playback: playback)
+                try plan.configuration().write(to: url, options: .atomic)
+            }.value
+        } catch {
+            pendingCommand = nil
+            notice = Notice(.failure, "无法准备轨迹", detail: error.localizedDescription)
+            return
+        }
+        pendingCommand = nil
+        guard device == selected, canSend else {
+            notice = Notice(.failure, "设备已断开，未发送轨迹")
+            return
+        }
+        await simulate(.route, ["--route-file", url.path], track: (route, playback))
     }
 
     func restoreLocation() async {
         await simulate(.clear, [])
     }
 
-    private func simulate(_ command: Command, _ options: [String], point: CLLocationCoordinate2D? = nil, track: (GPXRoute, Double)? = nil) async {
+    private func simulate(_ command: Command, _ options: [String], point: CLLocationCoordinate2D? = nil, track: (GPXRoute, RoutePlayback)? = nil) async {
         guard let id = selected, canSend else { return }
         pendingCommand = command
         defer { pendingCommand = nil }
@@ -113,9 +128,9 @@ import Observation
             if let point {
                 target = CLLocation(latitude: point.latitude, longitude: point.longitude)
                 history.record(LocationEntry(device: id, point: point))
-            } else if let (route, speed) = track {
+            } else if let (route, playback) = track {
                 activeRoute = route.id
-                history.record(LocationEntry(device: id, route: route, speed: speed))
+                history.record(LocationEntry(device: id, route: route, playback: playback))
             } else if command == .clear {
                 history.markRestored(device: id)
             }

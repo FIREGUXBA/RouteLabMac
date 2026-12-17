@@ -18,6 +18,9 @@ struct LocationEntry: Codable, Identifiable {
     let name: String
     let kmh: Double?
     let samples: [Sample]
+    // 旧记录没有这两个字段，沿用保存的匀速设置。
+    var timing: GPXRoute.Timing?
+    var playback: RoutePlayback?
 
     init(device: String, point: CLLocationCoordinate2D) {
         self.device = device
@@ -26,38 +29,40 @@ struct LocationEntry: Codable, Identifiable {
         samples = [Sample(latitude: point.latitude, longitude: point.longitude, meters: 0)]
     }
 
-    init(device: String, route: GPXRoute, speed: Double) {
+    init(device: String, route: GPXRoute, playback: RoutePlayback) {
         self.device = device
         name = route.name
-        kmh = speed
-        var previous: CLLocation?
-        var meters = 0.0
-        samples = route.points.map { p in
-            let location = CLLocation(latitude: p.latitude, longitude: p.longitude)
-            if let previous { meters += location.distance(from: previous) }
-            previous = location
-            return Sample(latitude: p.latitude, longitude: p.longitude, meters: meters)
+        timing = route.timing
+        self.playback = playback
+        if playback.mode == .original, let seconds = playback.duration(route) {
+            kmh = route.meters * 3.6 / seconds
+        } else {
+            kmh = playback.kmh
+        }
+        samples = zip(route.points, GPXRoute.distances(route.points)).map { point, meters in
+            Sample(latitude: point.latitude, longitude: point.longitude, meters: meters)
         }
     }
 
-    var duration: TimeInterval { guard let kmh else { return 0 }; return (samples.last?.meters ?? 0) * 3.6 / kmh }
+    var savedRoute: GPXRoute? {
+        guard kmh != nil, samples.count > 1, let last = samples.last else { return nil }
+        let source = timing ?? (name.lowercased().hasSuffix(".gpx") ? .missing : nil)
+        return GPXRoute(name: name, points: samples.map(\.coordinate), meters: last.meters, timing: source)
+    }
+
+    var settings: RoutePlayback { playback ?? RoutePlayback(kmh: kmh ?? 10) }
+
+    var duration: TimeInterval {
+        guard kmh != nil, let last = samples.last else { return 0 }
+        return settings.elapsed(index: samples.count - 1, meters: last.meters, timing: timing)
+    }
 
     func position(at date: Date) -> CLLocationCoordinate2D {
-        guard let kmh else { return samples[0].coordinate }
-        let meters = max(0, date.timeIntervalSince(sent)) * kmh / 3.6
-        var low = 0, high = samples.count
-        while low < high {
-            let mid = (low + high) / 2
-            if samples[mid].meters <= meters { low = mid + 1 } else { high = mid }
-        }
-        guard low > 0, low < samples.count else { return samples[low == 0 ? 0 : low - 1].coordinate }
-        let a = samples[low - 1], b = samples[low]
-        let fraction = (meters - a.meters) / (b.meters - a.meters)
-        var delta = b.longitude - a.longitude
-        if abs(delta) > 180 { delta += delta > 0 ? -360 : 360 }
-        var longitude = a.longitude + delta * fraction
-        if abs(longitude) > 180 { longitude += longitude > 0 ? -360 : 360 }
-        return .init(latitude: a.latitude + (b.latitude - a.latitude) * fraction, longitude: longitude)
+        guard kmh != nil else { return samples[0].coordinate }
+        let config = settings
+        return RoutePlayback.position(at: date.timeIntervalSince(sent), count: samples.count,
+                                      elapsed: { config.elapsed(index: $0, meters: samples[$0].meters, timing: timing) },
+                                      point: { samples[$0].coordinate })
     }
 }
 

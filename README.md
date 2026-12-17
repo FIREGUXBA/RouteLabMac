@@ -65,7 +65,7 @@ open build/Release/RouteLabMac.app
 
 ## 模拟位置与历史
 
-地图左上角显示所选 iPhone 的名称、系统版本、连接方式和状态；右上角刷新按钮重新扫描设备。右下角橙色手机按钮跳转到所选 iPhone 最后成功发送的位置，蓝色箭头定位到 Mac。GPX 播放位置按发送时间、速度和路线估算，到达终点后停在终点。设备重启或其他工具修改位置后，标记仍代表本机最近一次发送记录，无法确认手机当前实测位置。
+地图左上角显示所选 iPhone 的名称、系统版本、连接方式和状态；右上角刷新按钮重新扫描设备。右下角橙色手机按钮跳转到所选 iPhone 最后成功发送的位置，蓝色箭头定位到 Mac。GPX 播放位置按发送时间和所选播放模式的时间轴估算，到达终点后停在终点。设备重启或其他工具修改位置后，标记仍代表本机最近一次发送记录，无法确认手机当前实测位置。
 
 每次成功发送都会在右侧增加一条记录。标题显示该位置最近的地名（逆地理编码，单点记录才有；轨迹记录显示轨迹名），下方小字是实际发送的 WGS-84 坐标，右侧星标收藏或取消收藏，点记录可预览并重新填入坐标或轨迹和速度，确认发送后才会修改手机定位。发送时间和速度见悬停提示。记录按设备区分，包含坐标、轨迹点、速度、时间和收藏状态，保存在本机 `~/Library/Application Support/com.routelab.mac/locations.plist`；地名缓存保存在同目录的 `placenames.json`，查询时会先把坐标换算成 GCJ-02，因为 Apple 地图在中国大陆使用偏移坐标。
 
@@ -75,9 +75,16 @@ open build/Release/RouteLabMac.app
 
 选点后，地图顶部提示条右侧会出现撤销和清空按钮。提示收起后按钮仍可用，清空后点撤销可恢复整条路线。导入文件后点「撤销导入，返回地图选点」，即可恢复原来的地图视野和规划草稿。查看历史轨迹时点「返回地图选点」也可继续规划。
 
-导入本机 WGS-84 GPX，按 `trkpt`、`rtept`、`wpt` 的优先顺序读取。多段轨迹可单独选择，点击里程可重新查看全程。使用 Xcode 的 `route` 命令按设定速度匀速播放，每秒更新一次，忽略文件中的时间戳。预计用时由距离和速度计算。更换轨迹或调整速度后需重新发送。
+导入本机 WGS-84 GPX 时，优先读取轨迹段（`trkpt`），其次读取路线（`rtept`），最后读取航点（`wpt`）。多段文件可以单独选择轨迹段。只有一个航点的文件会切换到静态定位并填入坐标，点击发送后才会修改手机定位。
 
-地图规划、GPX 导入和历史轨迹同时显示时速与配速。点「慢一点」或「快一点」每次调整 0.1 km/h，按住可连续调整。也可直接输入时速（km/h）或每公里用时（如 `5:30` 表示每公里 5 分 30 秒），另一项和预计用时会同步更新。
+导入轨迹后可以切换两种播放方式。点击里程可查看全程。切换方式、更换轨迹或调整参数后，需要重新发送。
+
+- **指定配速**默认开启。时速和配速联动，点击「慢一点」或「快一点」每次调整 0.1 km/h，按住可连续调整。也可以直接输入时速或每公里用时，例如 `5:30` 表示每公里 5 分 30 秒。此模式按累计距离匀速取点，忽略原文件的时间和停留。
+- **原始节奏**按每个点相对于起点的时间安排位置，保留变速和停留。可在 0.5× 至 3× 间调节倍率。没有逐点时间戳时，默认按每秒一个点推算，可改选采样间隔。时间戳不完整、无效、重复或倒序时，仅允许指定配速。
+
+两种模式都通过一次 `devicectl` 命令发送整条轨迹。程序按相同时间间隔重新采样，避免短航段在更新周期末尾额外等待。系统只能接收一个速度参数，程序按最长采样段设置该参数并留出 1% 的距离余量。实际位置变化由各点和间隔共同决定。读取系统瞬时速度的 App 可能显示固定值，特别是原始节奏模式。评估平均配速时建议比较一段时间内手机实际收到的坐标、累计距离和时间。
+
+新记录会保留模式、配速、倍率、采样间隔和原文件的时间轴。旧 GPX 记录按原来保存的匀速打开，原文件中的时间戳需要重新导入才能恢复。地图手动选点仍使用原有的匀速播放。
 
 ## 本地检查
 
@@ -85,9 +92,12 @@ open build/Release/RouteLabMac.app
 
 ```sh
 mkdir -p .build
-swiftc Shared/MapCoordinates.swift RouteLabMac/{Devices,GPX,LocationHistory,Session,Tools}.swift \
+swiftc Shared/MapCoordinates.swift RouteLabMac/{Devices,GPX,RoutePlayback,LocationHistory,Session,Tools}.swift \
   scripts/check_mac_session.swift -o .build/check_mac_session
 .build/check_mac_session
+swiftc Shared/MapCoordinates.swift RouteLabMac/{Devices,GPX,RoutePlayback,LocationHistory}.swift \
+  scripts/check_route_playback.swift -o .build/check_route_playback
+.build/check_route_playback
 swiftc Shared/MapCoordinates.swift RouteLabMac/{Devices,GPX,RoutePlanner,RouteRate}.swift \
   scripts/check_route_planner.swift -o .build/check_route_planner
 .build/check_route_planner

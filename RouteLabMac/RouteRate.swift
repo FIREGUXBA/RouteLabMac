@@ -8,8 +8,8 @@ enum RouteRate: String {
 
     func text(_ kmh: Double) -> String {
         if self == .speed { return String(format: "%.1f", kmh) }
-        let seconds = Int((3600 / kmh).rounded())
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+        guard let seconds = Int(exactly: (3600 / kmh).rounded()) else { return "—" }
+        return String(format: "%ld:%02ld", seconds / 60, seconds % 60)
     }
 
     func parse(_ input: String) -> Double? {

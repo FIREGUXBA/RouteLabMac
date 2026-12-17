@@ -78,13 +78,20 @@ struct MapNotice: View {
     var retry: (() -> Void)? = nil
     var dismiss: (() -> Void)? = nil
     @State private var details = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 6) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     switch notice.kind {
-                    case .progress: ProgressView().controlSize(.small)
+                    case .progress:
+                        // 提示条切换时，原生 ProgressView 会反复更新尺寸约束，导致窗口崩溃。
+                        Image(systemName: "progress.indicator")
+                            .font(.system(size: 14))
+                            .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
+                            .frame(width: 16, height: 16)
+                            .accessibilityHidden(true)
                     case .success: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     case .failure: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }

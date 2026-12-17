@@ -40,7 +40,7 @@ struct RouteControls: View {
     let planner: RoutePlanner
     let names: PlaceNames
     @Binding var preview: RoutePreview
-    @Binding var speed: Double
+    @Binding var settings: RoutePlayback
     let showFile: ([GPXRoute]) -> Void
     let resumeDrawing: () -> Void
     let fit: () -> Void
@@ -50,6 +50,10 @@ struct RouteControls: View {
     @FocusState private var editing: RouteRate?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var speed: Double {
+        get { settings.kmh }
+        nonmutating set { settings.kmh = newValue }
+    }
     private var drawing: Bool { preview.source == nil }
     private var selectedRoute: GPXRoute? { drawing ? planner.route : preview.selected }
     private var showPlayback: Bool { drawing ? planner.stops.count >= 2 : preview.selected != nil }
@@ -77,13 +81,17 @@ struct RouteControls: View {
                     .transition(PanelMotion.reveal)
             }
             if showPlayback {
-                playback.transition(PanelMotion.reveal)
+                playback.transition(PanelMotion.formReveal)
             }
         }
         .animation(PanelMotion.change, value: loading)
         .animation(PanelMotion.change, value: invalid)
         .animation(PanelMotion.change, value: session.activeRoute)
-        .onChange(of: preview.selected?.id) { endEditing() }
+        .onChange(of: preview.selected?.id) {
+            endEditing()
+            if selectedRoute?.timing == .invalid { settings.mode = .constant }
+        }
+        .onChange(of: settings.mode) { endEditing() }
         .onChange(of: editing) { if !invalid { input = nil } }
         .onChange(of: showPlayback) { if !showPlayback { endEditing() } }
     }
@@ -91,49 +99,71 @@ struct RouteControls: View {
     private var playback: some View {
         let route = selectedRoute
         let meters = drawing ? planner.displayMeters : route?.meters
-        let seconds = meters.map { Int(($0 * 3.6 / speed).rounded(.up)) }
+        let duration = drawing ? meters.map { $0 * 3.6 / speed } : route.flatMap { settings.duration($0) }
+        let seconds = duration.map { Int($0.rounded()) }
         let replay = route != nil && session.activeRoute == route?.id
         return VStack(alignment: .leading, spacing: 8) {
             if !drawing, let route {
-                Text(route.name).lineLimit(2).truncationMode(.middle).help(route.name)
+                Text(route.name).lineLimit(1).truncationMode(.middle).help(route.name)
                     .contentTransition(.opacity).transition(PanelMotion.reveal)
             }
             if preview.routes.count > 1 {
                 Picker("轨迹段", selection: $preview.segment) {
                     ForEach(preview.routes.indices, id: \.self) { i in Text("第 \(i + 1) 段").tag(i) }
-                }.transition(PanelMotion.reveal)
+                }.disabled(loading || session.busy)
             }
-            metricColumns {
-                Button(action: fit) {
-                    VStack(spacing: 3) {
-                        Label("查看全程", systemImage: "scope").font(.caption).foregroundStyle(Color.accentColor).frame(height: 14)
-                        Text(meters.map { String(format: "%.2f km", $0 / 1000) } ?? "—")
-                            .contentTransition(.numericText(value: meters ?? 0))
-                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(route == nil).help("在地图上显示整条路线")
-            } right: {
-                VStack(spacing: 3) {
-                    Label("预计用时", systemImage: "clock").font(.caption).foregroundStyle(.secondary).frame(height: 14)
-                    Text(invalid ? "—" : seconds.map { String(format: "%02d:%02d:%02d", $0 / 3600, $0 / 60 % 60, $0 % 60) } ?? "—")
-                        .contentTransition(.numericText(value: Double(seconds ?? 0)))
-                        .animation(PanelMotion.change, value: seconds)
+            if let timing = route?.timing {
+                if timing == .invalid {
+                    Text("时间戳缺失或顺序异常，仅支持指定配速。")
+                        .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Picker("播放方式", selection: $settings.mode) {
+                        Text("指定配速").tag(RoutePlayback.Mode.constant)
+                        Text("原始节奏").tag(RoutePlayback.Mode.original)
+                    }
+                    .labelsHidden().pickerStyle(.segmented).frame(maxWidth: .infinity)
+                    .disabled(loading || session.busy)
                 }
-            }.font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 8)
-                .opacity(route == nil ? 0.65 : 1)
-            rateEditor
+            }
+            if let route, let timing = route.timing {
+                GPXPlaybackPanel(meters: route.meters, seconds: invalid ? nil : seconds,
+                                 duration: duration, inferred: timing == .missing,
+                                 busy: loading || session.busy, settings: $settings, fit: fit) {
+                    rateEditor
+                }
+            } else {
+                metricColumns {
+                    Button(action: fit) {
+                        VStack(spacing: 3) {
+                            Label("查看全程", systemImage: "scope").font(.caption).foregroundStyle(Color.accentColor).frame(height: 14)
+                            Text(meters.map { String(format: "%.2f km", $0 / 1000) } ?? "—")
+                                .contentTransition(.numericText(value: meters ?? 0))
+                        }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(route == nil).help("在地图上显示整条路线")
+                } right: {
+                    VStack(spacing: 3) {
+                        Label("预计用时", systemImage: "clock").font(.caption).foregroundStyle(.secondary).frame(height: 14)
+                        Text(invalid ? "—" : seconds.map { String(format: "%02d:%02d:%02d", $0 / 3600, $0 / 60 % 60, $0 % 60) } ?? "—")
+                            .contentTransition(.numericText(value: Double(seconds ?? 0)))
+                            .animation(PanelMotion.change, value: seconds)
+                    }
+                }.font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 8)
+                    .opacity(route == nil ? 0.65 : 1)
+                rateEditor
+            }
             Button {
                 guard let route = selectedRoute else { return }
                 endEditing()
-                let kmh = speed
-                Task { await session.play(route, kmh: kmh) }
+                let playback = settings
+                Task { await session.play(route, playback: playback) }
             } label: {
                 Label(replay ? "重新播放轨迹" : "开始模拟",
                       systemImage: replay ? "arrow.clockwise" : "play.fill")
                     .contentTransition(.opacity)
                     .frame(maxWidth: .infinity)
             }.buttonStyle(PrimaryAction())
-                .disabled(route == nil || invalid || loading || !session.canSend)
+                .disabled(route == nil || duration == nil || invalid || loading || !session.canSend)
         }
     }
 
@@ -167,7 +197,12 @@ struct RouteControls: View {
                     .font(.caption).foregroundStyle(.red)
                     .transition(PanelMotion.reveal)
             }
-        }.padding(8).background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
+        }.padding(8)
+            .background {
+                if selectedRoute?.timing == nil {
+                    RoundedRectangle(cornerRadius: 14).fill(.quaternary.opacity(0.55))
+                }
+            }
             .disabled(session.busy || loading)
     }
 

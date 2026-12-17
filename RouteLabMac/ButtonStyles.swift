@@ -3,9 +3,9 @@ import SwiftUI
 enum PanelMotion {
     static let layout = Animation.smooth(duration: 0.3)
     static let change = Animation.smooth(duration: 0.2)
-    static let reveal = AnyTransition.opacity
-        .combined(with: .scale(scale: 0.98, anchor: .top))
-        .combined(with: .offset(y: -5))
+    // 缩放会让 AppKit 输入框在转场中反复计算非整数高度约束。
+    static let formReveal = AnyTransition.opacity.combined(with: .offset(y: -5))
+    static let reveal = formReveal.combined(with: .scale(scale: 0.98, anchor: .top))
 }
 
 /// 主要交互：实心强调色胶囊，白色图标与文字。

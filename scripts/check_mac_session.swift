@@ -20,8 +20,12 @@ import CoreLocation
                 let file = URL(fileURLWithPath: args.last!)
                 routeFile = file
                 let config = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
-                precondition(config["speed"] as? Double == 3 && config["mode"] as? String == "interval")
-                precondition((config["waypoints"] as? [[String: Double]])?.count == 2)
+                let points = config["waypoints"] as! [[String: Double]]
+                let tick = config["interval"] as! Double
+                let cap = config["speed"] as! Double
+                precondition(config["mode"] as? String == "interval" && points.count == 38)
+                precondition((3...3.04).contains(cap) && abs(tick * Double(points.count - 1) - 37) < 0.1)
+                precondition(points.first?["latitude"] == 30 && points.last?["latitude"] == 30.001)
             }
             if failure { throw Issue("Lost connection") }
         }
@@ -71,7 +75,7 @@ import CoreLocation
         precondition(tracks.count == 2 && (110...112).contains(tracks[0].meters))
         try "<gpx><rte>\(pair.replacingOccurrences(of: "trkpt", with: "rtept"))</rte></gpx>".write(to: url, atomically: true, encoding: .utf8)
         let route = try GPXRoute.load(url)[0]
-        await session.play(route, kmh: 10.8)
+        await session.play(route, playback: RoutePlayback(kmh: 10.8))
         let entry = session.latest!
         let halfway = entry.position(at: entry.sent.addingTimeInterval(entry.duration / 2))
         precondition(abs(halfway.latitude - 30.0005) < 0.000001)
